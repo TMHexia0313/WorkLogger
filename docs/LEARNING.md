@@ -103,3 +103,314 @@ if (entry.EndTime is DateTimeOffset endTime)
 
 ---
 
+---
+
+## 2026-07-06 (Day 2: Models 実装 + JSON シリアライズ実験)
+
+### 学習ゴール
+
+`Models` フォルダに `WorkEntry` / `EntryType` / `DateTimeOffsetJsonConverter` を実装し、
+JSON シリアライズが期待通りに動作することを確認する。
+
+### 理解したこと
+
+#### `record` 型
+
+- **プロパティ定義 + コンストラクタ + Equals + GetHashCode + ToString** が自動生成される
+- **値等価性** (Value Equality): 参照ではなく値で比較される
+- **イミュータブル** (不変) が基本
+
+```csharp
+public record WorkEntry(
+    Guid Id,
+    EntryType Type,
+    // ...
+);
+
+// with 式で複製+一部変更
+var b = a with { Description = "変更" };
+```
+
+#### Expression-bodied members
+
+```csharp
+public TimeSpan? Duration => EndTime - StartTime;
+```
+
+- アロー `=>` で 1 行にプロパティを圧縮
+- ラムダ式の `=>` とは**文脈で意味が異なる**（プロパティ定義 vs 引数→式）
+
+#### `is null` / `is not null`
+
+- パターンマッチングによる null 判定
+- `== null` より安全（演算子オーバーロードの影響を受けない）
+- **モダンな C# では `is null` が推奨**
+
+#### `[JsonIgnore]` 属性
+
+- プロパティを JSON シリアライズから除外する
+- 計算プロパティ（`Duration` など）は永続化不要 → `[JsonIgnore]` を付与
+
+```csharp
+[JsonIgnore]
+public bool IsInProgress => EndTime is null;
+```
+
+**属性 (Attribute) の思想**: メタデータでライブラリの振る舞いを制御する
+（PS7 の `[Parameter(Mandatory=$true)]` と同じ発想）
+
+#### カスタム `JsonConverter<T>`
+
+- `System.Text.Json` のシリアライズを型ごとにカスタマイズできる
+- **`Read()` と `Write()` を override** する
+- **`ref Utf8JsonReader reader`**: JSON 読み込み位置を保持するリーダー
+- **`Utf8JsonWriter writer`**: JSON 書き込み用ライター
+
+```csharp
+public class DateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset>
+{
+    private const string Format = "yyyy-MM-ddTHH:mm:sszzz";
+
+    public override DateTimeOffset Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        var value = reader.GetString();
+        return DateTimeOffset.Parse(value!, CultureInfo.InvariantCulture);
+    }
+
+    public override void Write(
+        Utf8JsonWriter writer,
+        DateTimeOffset value,
+        JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString(Format, CultureInfo.InvariantCulture));
+    }
+}
+```
+
+#### `CultureInfo.InvariantCulture`
+
+- **カルチャ非依存**で文字列パース/フォーマットを行う
+- 日付・数値の書式は地域設定で変わりうる → **ISO 8601 は必ず `InvariantCulture` 指定**
+- **これを忘れると地域設定によって挙動が変わる隠れバグになる**
+
+#### 日付フォーマット文字列
+
+| 記号 | 意味 | 例 |
+|---|---|---|
+| `yyyy` | 4桁年 | `2026` |
+| `MM` | 2桁月 | `07` |
+| `dd` | 2桁日 | `06` |
+| `HH` | 2桁時 (24h) | `09` |
+| `mm` | 2桁分 | `49` |
+| `ss` | 2桁秒 | `55` |
+| `fff` | ミリ秒 | `307` |
+| `zzz` | タイムゾーン (±HH:mm) | `+09:00` |
+
+**注意**: `MM` (月) と `mm` (分) は大文字小文字で意味が違う ← 典型的なバグ源
+
+#### `const` vs `static readonly`
+
+- `const`: コンパイル時定数 (プリミティブ型と string のみ)
+- `static readonly`: 実行時初期化可能 (クラス、複雑な計算結果)
+
+### 詰まったこと
+
+#### 予想外の成功: `DateOnly` が標準対応済みだった
+
+**症状**: `DateOnlyJsonConverter` を実装せず JSON シリアライズしたところ、
+エラーが出ずに `"2026-07-06"` として正常出力された。
+
+**原因**: .NET 8 以降、`System.Text.Json` が `DateOnly` を標準サポートするようになった。
+設計時 (ADR-0006 作成時) の想定が古かった。
+
+**対処**:
+- `DateOnlyJsonConverter` の実装は不要と判断し、実装せず
+- 代わりに `DateTimeOffset` の精度過剰問題 (マイクロ秒 7桁) を発見し、
+  `DateTimeOffsetJsonConverter` を新規実装
+- ADR-0006 に「実装時の発見」セクションを追記して履歴として残した
+
+**学び**:
+- **設計は完璧じゃない、実装で発見がある**
+- ADR は上書きではなく追記で履歴を残す (責任追及ではなく学びの記録)
+
+### 参考リンク
+
+- Microsoft Learn: [レコps://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/builtin-types/record
+- Microsoft Learn: [JsonConverter&lt;T&gt;](https://learn.microsoft.com/ja-jp/dotnet/apization.jsonconverter-1
+- Microsoft Learn: [System.Text.Json の DateOnly サポート](https://learn.microsoft.com/em-text-json-support
+- Microsoft Learn: [カスタム書式指定文字列](https://learn.microsoft.com/tandard/base-types/custom-date-and-time-format-strings
+
+---
+---
+
+## 2026-07-06 (Day 3: Services 層と async/await 実践)
+
+### 学習ゴール
+
+`Services/JsonLinesStorage.cs` を実装し、`WorkEntry` の JSONL ファイル永続化 (追記・読み込み) が動作することを確認する。
+併せて `async/await` の本質的理解を得る。
+
+### 理解したこと
+
+#### インターフェース (`interface`)
+
+- **実装を持たない契約** を定義する
+- 命名慣習: `I` プレフィックス (`IStorageService`)
+- **多重実装可能** (クラスの単一継承と対照的)
+- 実装は `class ClassName : IInterface` と書く
+
+```csharp
+public interface IStorageService
+{
+    Task AppendAsync(WorkEntry entry, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WorkEntry>> ReadByBusinessDateAsync(DateOnly date, CancellationToken ct = default);
+}
+
+public class JsonLinesStorage : IStorageService { /* 実装 */ }
+```
+
+**設計上の意義**:*抽象に依存させることで、将来 SQLite 実装に差し替え*能 (ADR-0020)。
+
+#### `async` / `awa*t`
+
+**本質**: **`await` は「そこで待つ」ではなく「一時停止して呼び出し元に戻る」**
+
+**タイムラインの理解**:
+```
+Console.WriteLine("A");   *    → A 出力
+await SomeI*OperationAsync();  → ここでメソッド一時停止、呼*出し元に制御が*る
+                                *I/O 完了後にメソッド再開)
+Console.WriteLine(*B");        → B 出力
+```*
+**ルール**:
+- `async` メソッドの戻り値は `Tas*` または `Task<T>`
+- `async` メソッド*でのみ `await` 使用可
+- **`async void` は*則避*る** (イベントハンドラのみ例外)
+- 例外処*は同期と同じく `try-catch` で OK
+
+***り値の使い分け**:
+
+| 戻り値 | 用途 |
+|---|---|*| `void` (* async) | 通常の同期メソッド |
+| `async voi*` | イベントハンドラ専用 |
+| `async Task` | *り*なしの非同期 (呼び出し元が完了を待てる) |
+| `async*Task<T>` | T 型の結果を返す非同期 |
+
+#### 「a*ait 忘れ」の危険性
+
+```cs*arp
+// ❌ バグ: 完了を待たずに次に*む
+_storage.AppendAsync(entry);
+Hid*Message();  // 書き込み前*呼ばれる可能性
+
+// ✅ 正解* 完了を待つ
+await _storage.AppendAsync(*ntry);
+HideMessage();
+```
+
+コンパイラは *CS4*14` 警告を出すが、`_ = ...` で*図的に破棄する場合は抑制可能。
+
+#### 「async は*染する」
+
+非同期メソッドを `await` するには、呼び出し元も*`async` である必要がある。*非同期化を始めると、その連鎖が上位に伝わる。
+
+#### `*` (Discard) の意図的な破棄
+
+```csharp
+_ =*RunSt*rageExperimentAsync();
+```
+
+- **戻り*の `Task` を意図的に無視する意*表示**
+- `CS4014` 警告を抑制
+- 「投げっぱ*しにします」の宣言
+- **本番コード*は避けるべき** (例外を捕捉できない、完了を追跡できない)
+
+##*# `readonly` フィールド
+
+```csharp
+priv*te readonly string _dataDirectory;*```
+
+- **コンストラクタでしか代入できない**
+- 不変性 *immutability) を担保
+- スレッドセーフの土台
+- 慣*: private フィールドは `_` プレフィックス
+
+####*非同期ファイル I/O
+
+```csharp
+await File.*ppendAllTextAsync(
+    filePath,
+ *  text,
+    new UTF8Encoding(encod*rShouldEmitUTF8Identifier: false),* // BOM なし
+    cancellationToken);*
+string[] lines = await File.ReadA*lLinesAsync(filePath, cancellation*oken);
+```
+
+- **UTF-8 BOM なし**: Po*erShell 等の他*ールとの互換性のため
+- **`Encoding.UTF8` は B*M 付き** なので明示的に `UTF8Encoding(*alse)` を使う
+
+#### `Path.Combine` の重*性
+
+```csharp
+Path.Combine(_dataDir*ctory, "*ogs")  // OS 依存の区切り文字を自動処理
+```
+
+- *indows: `\`*Linux: `/`
+- 余分な区切り文字を自動整理
+- **文字列*結は*対避ける** (バグの温床)
+
+#### `Directory.Cr*ateDirectory* の冪等性
+
+```csharp
+Directory.CreateD*rectory(_logsDirectory);
+```
+
+- 既に*在してもエラーにならない
+-*中間ディレクトリも自動作成
+- PS7 の `New-Item -F*rce -*temType Directory` と同じ発想
+
+#### `StringBuilder` の使いどころ
+
+```csharp
+var *b = new StringBuilder();
+foreach (*ar entry in lo*ded)
+{
+    sb.AppendLine($"...");
+*
+```
+
+- **文字列連結が繰り返される場合**は*須級
+- `string` はイミュータブルなので `+` で*回新しいオブジェクトが作られる
+- ループ内での*字列組み立てには `StringBuilder` を使う
+
+####*文字列補間の書式指定子
+
+```csharp
+$"*entry.StartTime:HH:mm:ss}"
+```
+
+- *:HH:mm:ss` で日時フォーマット指定
+- `.To*tring("HH:mm:ss")` と等価だが短い
+
+### 詰まったこと
+
+#### async void の理解が最初曖昧だった
+
+**症状**: 質問1「`Method*()` を呼んで `Console.WriteLine("C")` *順序」で、`A → B → C` と答えた (正*は `A → C → B`)。
+
+**原因**: 「メソッドを呼んだ**了まで待つ」という同期的な感覚が抜けていなかった。`await` は*一時停止して*び出し元に戻る」動作をする。
+
+**対処**: タイムライ*図で動きを追って理解。**「`await` に到達したら制御が戻る」***を核心キーワードとして記憶。
+
+**学び**: 非*期処理の理解は「感覚」ではなく「タイムライン」で追*のが確実。
+
+### 参考リンク
+
+- Microsoft*Learn (async/await): https://learn*microsoft.com/ja-jp/dotnet/csharp/*synchronous-programming/
+- Microso*t*Learn (File I/O): https://learn.mi*rosoft.com/ja-jp/dotnet/api/system*io.file
+- Microsoft Learn (St*ingBuilder): https://learn.microso*t.com/ja-jp/dotnet/api/system.text*stringbuilder
+
+---
