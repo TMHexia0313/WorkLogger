@@ -1,0 +1,900 @@
+# WorkLogger 設計判断記録 (Architecture Decision Records)
+
+本ドキュメントは、WorkLogger プロジェクトにおける重要な設計判断を、ADR
+(Architecture Decision Record) 形式で記録するものである。
+
+各判断について「文脈 (Context)」「決定 (Decision)」「結果 (Consequences)」
+「代替案 (Alternatives)」を記録する。将来の自分が判断を見直す際、または
+過去の判断根拠を辿る際の一次情報として機能させる。
+
+- **プロジェクト**: WorkLogger (個人開発)
+- **開始日**: 2026-07-03
+- **著者**: Hexia
+- **Phase 1 設計確定日**: 2026-07-03
+
+---
+
+## ADR インデックス
+
+| # | タイトル | Status |
+|---|---|---|
+| [ADR-0001](#adr-0001-フレームワークに-net-10--wpf-を採に .NET 10 + WPF を採用 | | ✅ Accepted |
+| [ADR-0002](#adr-0002-c-のモダン機能-record--file-scoped-namespace--nullable-のモダン機能を全面採用 || ✅ Accepted |
+| #adr-0003-データ永続化フォーマットに-json-lines-を採用 | データ永続化フォーマットに JSON Lines を採用 | ✅ Accepted |
+| [ADR-0004](#adr-0004-データ保存先を-exe-同梱の-figjson-で変更可能にする | データ保存先を exe 同梱の ./data とする | ✅ Accepted |
+| [ADR-0005](#adr-0005-json-シリアライザに-systを採用 | JSON シリアライザに System.Text.Json を採用 | ✅ Accepted |
+| [ADR-0006](#型に-datetimeoffset-を採用 | 時刻型に DateTimeOffset を採用 | ✅ Accepted |
+| [ADR-0007](#adr-0007-業務日概念を導入し-businessdate-フィールドとして持入 || ✅ Accepted |
+| [ADR-0008](#adr-0008-業務日切り替essdaycutoffhour-として設定可能にする | 業務日切り替わり時刻を設定可能にする | ✅ Accepted |
+| [ADR-0009](#adr-0009-businessstartend-をペア管理-1 BusinessStart/End をペア管理する || ✅ Accepted |
+| #adr-0010-単一タスクモデルを採用しつつ-isbackground-フィールドを準備する | 単一タスクモデル + IsBackground 準備 | ✅ Accepted |
+| [ADR-0011](#adr-0011-一時停止機能は実装する | 一時停止機能は実装しない | ✅ Accepted |
+| [ADR-0012](#adr-0012n-はアトミック書き込みとする | current.json はアトミック書き込みとする | ✅ Accepted |
+| #adr-0013-稼働ログは月次ファイルに分割する | 稼働ログは月次ファイルに分割する | ✅ Accepted |
+| [ADR-0014](#adr-0014-2-重起動禁止を-mutex2重起動禁止を Mutex 方式で実装する || ✅ Accepted |
+| [ADR-0015](#adr-0015-初期実装はコードビハインドで進め-後段で | 初期実装はコードビハインドで進める | ✅ Accepted |
+| [ADR-0016](#adr-0016-phase-1-は手動編集の-json-とする | プロジェクトマスタは手動編集 JSON | ✅ Accepted |
+| [ADR-0017](#adr-0017-起動時リカバリは-4-選択肢の| 起動時リカバリは 4 選択肢方式 | ✅ Accepted |
+| #adr-0018-業務再開時に同日判定ダイアログを表示する | 業務再開時に同日判定ダイアログを表示 | ✅ Accepted |
+| [ADR-0019](#adr-0019-enum-は文語エスケープを行わない | Enum 文字列シリアライズ + 日本語非エスケープ | ✅ Accepted |
+| [ADR-0020](#adr-0020-jsonlcsv-変換ツールは発する | JSONL→CSV 変換ツールは別プロジェクト | ✅ Accepted |
+
+---
+
+## ADR-0001: フレームワークに .NET 10 + WPF を採用
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+Hexia の稼働記録ツールを実装するにあたり、以下の要件がある。
+
+- Windows 環境で動作すること (会社 PC・自宅 PC いずれも Windows)
+- GUI を持つデスクトップアプリであること
+- 開発者本人 (Hexia) が C# 学習中であり、教材が豊富であること
+- 長期サポートが受けられること (個人ツールとして長く使いたい)
+
+### Decision
+**フレームワークは .NET 10 (LTS) を採用し、UI フレームワークとして WPF を選択する。**
+
+- `<TargetFramework>net10.0-windows</TargetFramework>`
+- `<UseWPF>true</UseWPF>`
+
+### Consequences
+
+**Positive**
+- .NET 10 は LTS で 2028 年 11 月までサポートされる
+- WPF は情報量が豊富で、Microsoft Learn の公式チュートリアルが整っている
+- XAML によるデータバインディング/MVVM の学習が可能 (将来の資産)
+- Visual Studio 2026 Community で無料開発できる
+
+**Negative**
+- WPF は Windows 専用のため、macOS/Linux では動かない
+- 将来クロスプラットフォーム化する場合は Avalonia UI か .NET MAUI への移行が必要
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| WinForms | 学習資産としての価値が低い。データバインディング等のモダンな仕組みが弱い |
+| .NET MAUI | クロスプラットフォームの利点があるが、WPF より情報が少なく学習コストが高い |
+| Avalonia UI | クロスプラットフォームだが、日本語情報が乏しい |
+| Electron | 個人ツールとしてはオーバーキル。JavaScript 学習の意欲もない |
+
+---
+
+## ADR-0002: C# のモダン機能 (record / file-scoped namespace / nullable) を全面採用
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+C# は年次バージョンアップでモダン機能が頻繁に追加されている。
+Phase 1 のデータモデルは不変オブジェクト中心で、null 安全性も担保したい。
+
+### Decision
+以下の C# モダン機能を全面採用する。
+
+- **`record` 型**: データクラス (WorkEntry, ProjectMaster, AppConfig 等)
+- **ファイルスコープ namespace**: `namespace WorkLogger.Models;` の形式
+- **Nullable 参照型**: `<Nullable>enable</Nullable>` を維持、`string?` を明示
+- **`ImplicitUsings`**: 有効化 (よく使う `using` を暗黙化)
+- **プライマリコンストラクタ**: `public record WorkEntry(Guid Id, ...)` の形式
+
+### Consequences
+
+**Positive**
+- コード量が減り、意図が明確になる
+- Null 安全性がコンパイル時に担保される
+- 値等価性・イミュータブル性が自動で得られる (record)
+
+**Negative**
+- 古い C# 情報 (2020 年以前の書き方) との差異が大きい
+- AI (Copilot 等) が古い書き方を提案してくる場合がある → その都度モダン化する
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 従来の class + プロパティ | 冗長。record の恩恵を捨てる理由がない |
+| Nullable 無効化 | Null 安全性を捨てるのは近年の C# の思想に反する |
+
+---
+
+## ADR-0003: データ永続化フォーマットに JSON Lines を採用
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0013, ADR-0020
+
+### Context
+稼働記録は 1 日数エントリ〜数十エントリが発生し、月次で数百エントリ規模となる。
+以下を満たすフォーマットが必要:
+
+- 追記オンリーで信頼性が高い
+- クラッシュ時にファイル全体が破損しない
+- PowerShell 7 から読み書きしやすい (Hexia の主力ツール)
+- 人間が直接見て理解できる (エディタで開ける)
+- 将来の集計処理でストリーム処理しやすい
+
+### Decision
+**JSON Lines 形式 (`.jsonl`) を採用する。** 1 行 1 エントリ、改行区切り、UTF-8 (BOM なし)。
+
+例:
+```jsonl
+{"id":"...","type":"Work","startTime":"2026-07-03T09:00:00+09:00",...}
+{"id":"...","type":"Work","startTime":"2026-07-03T10:30:00+09:00",...}
+```
+
+### Consequences
+
+**Positive**
+- 追記だけで書き込みが完了 (`File.AppendAllTextAsync`)
+- 最終行が壊れても他の行は生存
+- `Get-Content *.jsonl | ForEach-Object { $_ | ConvertFrom-Json }` で PS7 集計可能
+- `git diff` で差分が行単位で見える (バックアップ管理時)
+- ストリーム処理が容易
+
+**Negative**
+- 標準 JSON の配列構造ではないため、JSON パーサに直接食わせられない
+- ファイル末尾に改行がないと最終行が読めないツールがある → 必ず改行付きで追記
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 通常の JSON 配列 (`[...]`) | 追記時に閉じカッコを一度削って書き直す必要があり、破損リスクが高い |
+| CSV | 人間可読だが構造データ (nullable, ネスト) の表現が苦しい |
+| SQLite | 高機能だが Phase 1 では過剰。将来遊ぶ用に取っておく |
+| XML | 冗長、扱いにくい |
+
+---
+
+## ADR-0004: データ保存先を exe 同梱の `./data` とし、config.json で変更可能にする
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+Hexia の要望として以下があった:
+
+- 記録ファイルには直接アクセスしたい (エディタで開いて確認したい)
+- `%APPDATA%` は隠れフォルダで探しづらい
+- できれば自由に設定できる方が理想的
+
+一方、Windows 標準の慣習に従うなら `%APPDATA%\WorkLogger\` である。
+
+### Decision
+**exe 同梱の `./data` フォルダをデフォルトの保存先とする。** `config.json` の
+`dataDirectory` フィールドで変更可能とする。
+
+```
+<exeフォルダ>/
+├─ WorkLogger.exe
+├─ config.json               ← dataDirectory を指定
+└─ data/                     ← デフォルトの保存先
+    ├─ projects.json
+    ├─ current.json
+    └─ logs/
+        └─ 2026-07.jsonl
+```
+
+`dataDirectory` は絶対パスも相対パスも受け付ける (相対の場合は exe フォルダ基準)。
+
+### Consequences
+
+**Positive**
+- ポータブル動作 (exe フォルダ丸ごとコピーで移動可能)
+- Hexia がエクスプローラで直接たどり着ける
+- `C:\WorkLog\` などのわかりやすい場所にも変更可能
+- OneDrive 同期の有無を任意に選べる
+
+**Negative**
+- Windows 慣習 (`%APPDATA%`) からは外れる
+- exe を Program Files 等の書き込み権限のない場所に置くと `./data` に書けない
+  → 対策: 起動時に書き込み可否をチェックし、失敗時は警告
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| `%APPDATA%\WorkLogger\` | 標準的だが「たどり着きにくい」という Hexia 要件に反する |
+| `%LOCALAPPDATA%\WorkLogger\` | 同上。OneDrive 同期対象外の利点はあるが優先度低 |
+| `C:\WorkLog\` 固定 | 固定は柔軟性がなく却下。ただし config で指定可能 |
+| ユーザーのドキュメントフォルダ | OneDrive 同期の影響を受けやすい |
+
+---
+
+## ADR-0005: JSON シリアライザに System.Text.Json を採用
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0019
+
+### Context
+.NET には JSON シリアライザとして 2 大選択肢がある:
+
+- `System.Text.Json`: .NET 標準、高速、モダンな設計
+- `Newtonsoft.Json`: 長年のデファクト、機能豊富、参考情報が多い
+
+### Decision
+**`System.Text.Json` を採用する。** 追加パッケージなし、標準ライブラリのみで完結させる。
+
+`DateOnly` は独自 `JsonConverter` を実装する。
+
+### Consequences
+
+**Positive**
+- NuGet パッケージ依存が減る (バージョン管理の負担軽減)
+- パフォーマンスが良い
+- 最新の C# 機能 (record, source generator 等) との親和性が高い
+- Microsoft の標準路線に乗れる
+
+**Negative**
+- `DateOnly` 対応が標準では弱く、カスタムコンバータが必要
+- 一部の柔軟性 (dynamic 型対応等) は Newtonsoft.Json より劣る
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| Newtonsoft.Json | Phase 1 で必要な機能は System.Text.Json で足りる。パッケージ依存を増やす理由がない |
+| Utf8Json 等サードパーティ | メンテナンス性リスク |
+
+---
+
+## ADR-0006: 時刻型に DateTimeOffset を採用
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+時刻を保存する型として C# には以下の選択肢がある:
+
+- `DateTime`: タイムゾーン情報なし (Kind で区別するが曖昧)
+- `DateTimeOffset`: UTC からのオフセット情報を保持
+- `DateOnly` / `TimeOnly`: 日付のみ / 時刻のみ (.NET 6 以降)
+
+将来の海外拠点勤務、サマータイム跨ぎ、タイムゾーン変更等を考慮すると、
+時刻はタイムゾーン情報とセットで保存すべき。
+
+### Decision
+- **時刻の保存**: `DateTimeOffset` を使用
+- **業務日の保存**: `DateOnly` を使用 (時刻情報を持たせない意図を型で表現)
+- **経過時間**: `TimeSpan` を使用
+
+### Consequences
+
+**Positive**
+- タイムゾーン情報の欠落が起きない
+- ISO 8601 形式 (`2026-07-03T09:00:00+09:00`) で自然にシリアライズされる
+- サマータイム跨ぎでも計算が正しい
+- 業務日は `DateOnly` で意図が明確
+
+**Negative**
+- `DateTime` を期待する外部ライブラリと組み合わせる際に変換が必要
+- `DateOnly` は `System.Text.Json` の標準対応が弱く、カスタムコンバータが必要
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| `DateTime` (Local) | タイムゾーン情報が失われる |
+| `DateTime` (UTC) + 別途 TZ | 冗長。DateTimeOffset で一体管理できる |
+| Unix タイムスタンプ | 人間可読性が失われる |
+
+---
+
+## ADR-0007: 業務日概念を導入し BusinessDate フィールドとして持つ
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0008, ADR-0009
+
+### Context
+以下のようなケースを自然に扱いたい:
+
+- 22:00 に業務終了 → 通常
+- 25:00 (翌 01:00) に業務終了 → 「昨日の業務」として扱いたい
+- 集計時は「暦の日付」ではなく「業務としての 1 日」で集計したい
+
+### Decision
+**`WorkEntry.BusinessDate` フィールド (`DateOnly` 型) を追加し、業務日を明示的に保持する。**
+
+- 業務開始 (`BusinessStart`) の日付を業務日とする
+- 業務日を跨ぐエントリも、業務開始時の日付として記録される
+- 集計 (Phase 3) では `BusinessDate` を軸にする
+
+### Consequences
+
+**Positive**
+- 深夜業務が自然に「その日の業務」として集計される
+- ユーザーの直感 (「昨日仕事した」= 昨日の業務日) と一致
+- 型で意図が表現される (`DateOnly`)
+
+**Negative**
+- `BusinessDate` を導出値ではなく永続フィールドとして持つため、生成ロジックが必要
+- 業務再開時 (ADR-0018) の判定ロジックがやや複雑になる
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 業務日を持たず、`StartTime.Date` で代用 | 深夜跨ぎで破綻する |
+| 業務日を毎回計算で導出 | 導出ルールが複雑化し、集計時のパフォーマンス問題も懸念 |
+
+---
+
+## ADR-0008: 業務日切り替わり時刻を businessDayCutoffHour として設定可能にする
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0007
+
+### Context
+「業務日」の切り替わりをどう定義するか。単純に 00:00 を境にすると、
+25:00 まで働いた場合が翌日扱いになり、直感と合わない。
+
+一方、「業務終了マークが押されるまで昨日」だと、押し忘れた場合に永久に
+昨日が続くリスクがある。
+
+### Decision
+**`config.json` に `businessDayCutoffHour` (デフォルト 5) を追加し、
+その時刻を境に業務日を判定する。**
+
+- 現在時刻が cutoff 未満で、前日の業務が未終了 → **警告なしで前日として継続**
+- 現在時刻が cutoff 以上で、前日の業務が未終了 → **締め忘れ警告ダイアログ**
+
+### Consequences
+
+**Positive**
+- 深夜 4 時までの残業は自然に「前日の業務」
+- 朝 5 時以降に前日の未終了が残っていれば締め忘れと判定できる
+- Hexia の勤務スタイルに合わせて調整可能
+
+**Negative**
+- cutoff 直前の切り替わりが体感とズレる可能性 (境界問題)
+- 徹夜勤務では cutoff を跨ぐため、必ずダイアログが出る
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 00:00 固定 | 深夜業務が翌日扱いになり不自然 |
+| 業務終了マークのみで判定 | 押し忘れ耐性がない |
+| 就寝時間ベース (前回操作からの経過時間) | 実装複雑、ユーザー体験の予測性が悪い |
+
+---
+
+## ADR-0009: BusinessStart/End をペア管理 (1 エントリ) とする
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0007
+
+### Context
+業務開始と業務終了を、どうデータモデルで表現するか。
+
+- 案 A: 独立した 2 つのエントリ (`BusinessStart` と `BusinessEnd`)
+- 案 B: 1 つのエントリで start/end を持つ (ペア管理)
+
+### Decision
+**案 B (ペア管理) を採用する。** `WorkEntry` (Type = `BusinessStart`) 1 件で
+業務全体を表現し、`StartTime` に業務開始時刻、`EndTime` に業務終了時刻を格納する。
+
+`EntryType.BusinessEnd` は使用しない (Enum 定義には残すが Phase 1 では未使用)。
+
+### Consequences
+
+**Positive**
+- 「1 業務日 = 1 BusinessStart エントリ」で構造が明快
+- 業務時間の計算が `EndTime - StartTime` で一発
+- 集計ロジックがシンプル
+
+**Negative**
+- 業務中は `EndTime = null` の状態が存在する (`current.json` で管理)
+- 業務再開 (ADR-0018) 時は新規 BusinessStart エントリを追加する必要がある
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 独立マーク (案 A) | 集計時に開始と終了をペアリングする処理が必要で冗長 |
+
+---
+
+## ADR-0010: 単一タスクモデルを採用しつつ IsBackground フィールドを準備する
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0011
+
+### Context
+「会議中に裏で作業」のような同時並行タスクをどう扱うか。3 案を検討した:
+
+- α: 単一タスクモデル (同時に 1 つの作業しか記録できない)
+- β: フラグ付き並行 (`IsBackground` フィールドで背景タスクを表現)
+- γ: 完全並行 (複数エントリを時刻重複で持つ)
+
+### Decision
+**Phase 1 は単一タスクモデル (α) で実装する。ただしデータモデルには
+`IsBackground` フィールドを追加しておき、将来 β へ移行できる余地を残す。**
+
+- Phase 1: `IsBackground` は常に `false` で書き込む。UI にも出さない
+- Phase 8 以降: `IsBackground = true` のエントリを許可する UI を追加
+
+### Consequences
+
+**Positive**
+- Phase 1 の状態機械がシンプル
+- 将来の拡張時にデータマイグレーションが不要 (フィールドが既に存在)
+- Redmine 工数登録との親和性 (時刻重複がない前提の Redmine 標準運用に合う)
+
+**Negative**
+- Phase 1 では並行作業を厳密には記録できない (メモ欄で補完する運用)
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| α のみ (フィールドも準備しない) | 将来 β へ移行する際にデータマイグレーションが必要 |
+| β を Phase 1 から実装 | 状態機械が複雑化し学習コストが増す |
+| γ (完全並行) | UI/状態管理の複雑度が桁違い。個人ツールとして過剰 |
+
+---
+
+## ADR-0011: 一時停止機能は実装せず、割り込み記録方式とする
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0010
+
+### Context
+作業中に突発の会議が入った場合、どう記録するか。
+
+- 案 A: 一時停止機能 (作業を pause → 会議記録 → 元の作業を resume)
+- 案 B: 割り込み記録 (作業終了 → 会議開始 → 会議終了 → 新規に作業再開)
+- 案 C: タスクスタック (作業を push → 会議 → pop で復帰)
+
+### Decision
+**案 B (割り込み記録) を採用する。** 一時停止機能は Phase 1 では実装しない。
+
+- 割り込み時は現在の作業を終了し、新規エントリとして次の作業を開始する
+- 「連続していた作業」情報が必要になれば、Phase 2 以降で
+  `ContinuedFromId` フィールドの追加を検討する
+
+### Consequences
+
+**Positive**
+- 状態機械が単純 (`Ready` / `Recording` の 2 状態のみ)
+- 記録されるデータは Redmine 連携時にそのまま使える
+- 実装コストが低い
+
+**Negative**
+- 「同じ作業を分断した」情報がデータに残らない
+- Phase 2 以降で「直前の作業をワンクリック再開」機能で緩和予定
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 案 A (一時停止) | 状態機械が複雑化、pause 中の扱いが特殊ケースになる |
+| 案 C (タスクスタック) | UI が複雑、個人ツールとして過剰 |
+
+---
+
+## ADR-0012: current.json はアトミック書き込みとする
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+`current.json` は記録中エントリを保持するファイルで、アプリのクラッシュ時
+に唯一の情報源となる。書き込み中にクラッシュした場合、ファイル自体が破損
+すると Phase 1 のリカバリ機構が機能しない。
+
+### Decision
+**`current.json` の書き込みは以下のアトミック手順で行う:**
+
+1. `current.json.tmp` に新しい内容を書き込む
+2. 既存の `current.json` を `current.json.bak` にリネーム
+3. `current.json.tmp` を `current.json` にリネーム
+4. `current.json.bak` を削除
+
+読み込み時にステップ 2-3 の中間状態を検出したら、`.bak` からロールバックする。
+
+### Consequences
+
+**Positive**
+- 書き込み中クラッシュでも `current.json` が壊れない
+- 書き込み前後のいずれかの状態が必ず取得できる
+
+**Negative**
+- 書き込みコストが約 3 倍になる (ただし数 KB のファイルなので実害なし)
+- リカバリロジックが `.bak` の存在チェックを含む
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 直接上書き | 書き込み中クラッシュで破損リスク |
+| ジャーナルファイル方式 | 過剰 (SQLite 相当の実装コスト) |
+
+---
+
+## ADR-0013: 稼働ログは月次ファイルに分割する
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0003
+
+### Context
+稼働ログを 1 ファイルにまとめると、長期利用でファイルサイズが肥大化する。
+一方、日次ファイルは細かすぎてファイル数が爆発する。
+
+### Decision
+**月次ファイル `logs/YYYY-MM.jsonl` に分割する。**
+
+- 業務日 (`BusinessDate`) の年月でファイルを決定する
+- 深夜跨ぎエントリも業務日ベースで格納される (暦日ではない)
+
+### Consequences
+
+**Positive**
+- 月次単位で扱いやすい (月次工数報告と自然に一致)
+- 1 ファイルあたり数百 KB 程度に収まる想定
+- 過去月ファイルは基本的に追記されず、バックアップが容易
+
+**Negative**
+- 月替わりのタイミングで新規ファイル作成処理が必要
+- 稀に月跨ぎの深夜業務が発生した場合、業務日ベースで前月ファイルに書き込む
+  必要がある (実装時に注意)
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 単一ファイル | 長期利用でファイルサイズ肥大化 |
+| 日次ファイル | ファイル数が過多。集計時にファイル横断処理が煩雑 |
+| 年次ファイル | 1 ファイルが大きくなりすぎる |
+
+---
+
+## ADR-0014: 2 重起動禁止を Mutex 方式で実装する
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+アプリを 2 重起動されると、以下の問題が発生する:
+
+- `current.json` への同時書き込みで競合
+- 状態機械が 2 つ独立して動く
+- ユーザーが「どちらのウィンドウで作業したか」わからなくなる
+
+### Decision
+**アプリ起動時にグローバル Mutex を取得する方式で 2 重起動を防止する。**
+
+```csharp
+_appMutex = new Mutex(true, "Global\\WorkLogger_SingleInstance", out bool isFirst);
+if (!isFirst)
+{
+    MessageBox.Show("WorkLogger は既に起動しています。");
+    Shutdown();
+    return;
+}
+```
+
+### Consequences
+
+**Positive**
+- 同時実行問題を根本的に防げる
+- 実装が数行で済む
+
+**Negative**
+- 2 重起動時に「起動中」のウィンドウを前面に持ってくる処理は別途必要 (Phase 2)
+- Mutex がリークすると次回起動できない (通常は OS がクリーンアップ)
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| ファイルロック方式 | Mutex より脆弱 (ロックファイルの残留リスク) |
+| プロセス列挙で検出 | Mutex より低レベルで扱いが煩雑 |
+| 2 重起動を許容 | 上記の競合問題を許容できない |
+
+---
+
+## ADR-0015: 初期実装はコードビハインドで進め、後段で MVVM に移行する
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+WPF の実装スタイルは大きく 2 択:
+
+- コードビハインド: `MainWindow.xaml.cs` に直接ロジックを書く
+- MVVM (Model-View-ViewModel): データバインディング経由でロジックを分離
+
+MVVM は実務標準だが、`INotifyPropertyChanged`、`ICommand`、
+`DependencyProperty` 等の概念を最初から学ぶのは負担が大きい。
+
+### Decision
+**Phase 1 前半はコードビハインドで進める。Phase 1 後半 or Phase 2 で
+MVVM へリファクタリングする。**
+
+- まず動くものを作り、WPF/XAML の基礎感覚を掴む
+- リファクタとして MVVM に移行することで、両パターンの差異を実感できる
+- MVVM 移行時にサービス層とロジック層の分離が自然に整理される
+
+### Consequences
+
+**Positive**
+- 学習カーブが緩やか
+- 動くものが早期に得られ、モチベーション維持に寄与
+- 「なぜ MVVM が必要か」を体感してから移行できる (深い理解)
+
+**Negative**
+- 一度書いたコードを書き直す手間がある
+- MVVM 移行時にビュー/ロジック分離を意識しないと、コードビハインドのまま
+  肥大化するリスク → 意識的にリファクタする
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 最初から MVVM | 学習コストが高く、Phase 1 完了が遠のく |
+| コードビハインドのまま | 中規模化した際に保守性が破綻する |
+
+---
+
+## ADR-0016: Phase 1 ではプロジェクトマスタは手動編集の JSON とする
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+プロジェクト・作業分類マスタをどう管理するか。GUI で編集できると理想的
+だが、Phase 1 のスコープが膨らむ。
+
+### Decision
+**Phase 1 では `projects.json` を手動編集する運用とする。** GUI での編集
+機能は Phase 3 以降で追加する。
+
+- アプリはマスタを読み込むのみ (書き込まない)
+- マスタ変更後はアプリ再起動で反映
+- 初回起動時、`projects.json` が存在しなければサンプルデータで自動生成
+
+### Consequences
+
+**Positive**
+- Phase 1 の実装コストを抑えられる
+- Hexia は JSON 直接編集に慣れている (Bash/PS7 使い)
+- 将来の Redmine 連携時、マスタ自動生成に置き換えやすい
+
+**Negative**
+- マスタ変更時にアプリ再起動が必要
+- JSON 編集ミスでアプリ起動不能になるリスク → バリデーション実装で緩和
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| GUI 編集を Phase 1 で実装 | Phase 1 スコープ超過 |
+| ハードコード | 案件が変わるたびに再ビルド必要 |
+
+---
+
+## ADR-0017: 起動時リカバリは 4 選択肢のダイアログ方式とする
+
+**Status**: Accepted  
+**Date**: 2026-07-03
+
+### Context
+アプリが `current.json` を残したまま終了 (クラッシュや強制終了) した場合、
+次回起動時に未終了エントリをどう扱うか。
+
+### Decision
+**起動時に `current.json` を検出したら、以下 4 択のダイアログを表示する:**
+
+1. 前回の推定時刻 (最終保存時刻など) で終了扱いにする
+2. 現在時刻で終了扱いにする
+3. そのまま続行する (今も作業中扱い)
+4. 破棄する (今回の記録は削除)
+
+### Consequences
+
+**Positive**
+- ユーザー判断で柔軟に対処可能
+- 「間違いなく破棄したい」ケースも「そのまま続けたい」ケースも対応
+
+**Negative**
+- ダイアログ実装コストがそれなりにかかる
+- 「推定時刻」の算出ロジックが必要 (`current.json` の最終更新時刻を使う想定)
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 自動リカバリ (ダイアログなし) | ユーザーの意図と合わない結果になるリスク |
+| 常に破棄 | 実務で使えない (数時間の記録が消える可能性) |
+| 常に継続 | 「クラッシュ後 8 時間放置」等で膨大な誤記録が発生 |
+
+---
+
+## ADR-0018: 業務再開時に同日判定ダイアログを表示する
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0007, ADR-0009
+
+### Context
+「業務終了マークを押した後、やっぱりもう少し作業する」ケースがある。
+このとき、同日の業務として続きに記録するのか、別業務日として扱うのかを
+決める必要がある。
+
+### Decision
+**業務再開時 (業務終了後の再度の業務開始) に、同日判定ダイアログを表示する:**
+
+- 選択肢 1: 同じ業務日として追加記録する (今日の合計に加算)
+- 選択肢 2: 別業務日として開始する (推奨しない旨を明記)
+
+デフォルト選択は「同じ業務日」。
+
+### Consequences
+
+**Positive**
+- Hexia の実運用 (「締めたけどやっぱやる」) に自然に対応
+- 業務日概念 (ADR-0007) と整合的
+
+**Negative**
+- ダイアログ実装コスト
+- 「別業務日」を選択したケースの集計ロジックが特殊化する
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| ダイアログなし (常に同日) | 別日にしたいケース (深夜跨ぎで実際は翌日等) に対応できない |
+| ダイアログなし (常に別日) | 短時間の追加作業でも別日扱いになり集計が汚れる |
+
+---
+
+## ADR-0019: Enum は文字列シリアライズし、日本語エスケープを行わない
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0005
+
+### Context
+`System.Text.Json` のデフォルト設定では以下の挙動となる:
+
+- Enum は数値でシリアライズされる (`0`, `1`, `2` 等)
+- 非 ASCII 文字 (日本語) は Unicode エスケープされる (`\u5341\u516d...`)
+
+これらは人間可読性を著しく損なう。
+
+### Decision
+以下のシリアライザ設定を採用する:
+
+```csharp
+JsonSerializerOptions options = new()
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    Converters = { new JsonStringEnumConverter() },
+    // ... DateOnly コンバータ等
+};
+```
+
+- **Enum は文字列**: `"type": "Work"` の形式
+- **日本語はエスケープなし**: `"description": "顧客様"` そのまま
+
+### Consequences
+
+**Positive**
+- JSONL ファイルを開いて意味がわかる
+- 将来 Enum の値順序を変更してもデータと整合する
+- PS7 で `ConvertFrom-Json` した際にそのまま日本語が扱える
+
+**Negative**
+- `UnsafeRelaxedJsonEscaping` は名前が示す通り「Unsafe」なコンテキストがある
+  (HTML 埋め込み等) → 本アプリではファイル保存のみなので問題なし
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| デフォルト (数値 Enum + エスケープ) | 可読性が著しく損なわれる |
+| Enum を int 型で持ってプロパティで文字列化 | データモデルが冗長化 |
+
+---
+
+## ADR-0020: JSONL→CSV 変換ツールは別プロジェクトとして開発する
+
+**Status**: Accepted  
+**Date**: 2026-07-03  
+**関連**: ADR-0003
+
+### Context
+Excel で稼働記録を確認したいニーズがある (Redmine 連携が Phase 6-7 まで
+実装されないため、当面は Excel が主要な閲覧手段)。
+
+このロジックを本体 WPF アプリに組み込むと、UI と関心が混ざる。
+
+### Decision
+**JSONL→CSV 変換ツールは、本体とは別の CLI プロジェクトとして開発する。**
+
+将来的なソリューション構成:
+```
+WorkLogger.sln
+├─ WorkLogger/             ← WPF 本体
+├─ WorkLogger.Core/        ← 共有ロジック (Models 等)
+├─ WorkLogger.Exporter/    ← CLI ツール (新規)
+└─ WorkLogger.Tests/       ← 単体テスト (将来)
+```
+
+Phase 1 では `WorkLogger.Core` の分離はまだ行わず、単一プロジェクトで進める。
+名前空間 (`WorkLogger.Models` 等) を綺麗に切っておき、将来分離しやすくする。
+
+### Consequences
+
+**Positive**
+- 本体の関心が UI と業務ロジックに集中する
+- CLI ツール実装で C# のコンソールアプリ開発を学習できる (WPF と別ジャンル)
+- PS7 スクリプトから変換ツールを呼び出す運用が可能
+- 将来 SQLite 移行時にも、変換ツールが独立していれば影響が小さい
+
+**Negative**
+- ソリューション構成が複雑化 (ただし将来の話)
+- 共有ロジックを Core プロジェクトに切り出す作業が必要 (Phase 3 頃)
+
+### Alternatives Considered
+
+| 候補 | 却下理由 |
+|---|---|
+| 本体に組み込む | 関心の分離が壊れる |
+| PowerShell スクリプトで実装 | C# 学習の題材を捨てるのはもったいない |
+| Excel マクロで JSONL 読み込み | Hexia の管轄外の技術。学習コストが無駄 |
+
+---
+
+## 変更履歴
+
+| 日付 | 変更内容 | 著者 |
+|---|---|---|
+| 2026-07-03 | 初版作成。ADR-0001 〜 ADR-0020 を確定 | Hexia |
+
+---
+
+## 今後の ADR 追加予定
+
+Phase 2 以降で以下の判断が発生する可能性がある。判断時にこの文書に追記する:
+
+- MVVM 移行時のフレームワーク選定 (CommunityToolkit.Mvvm 等)
+- タスクトレイライブラリの選定 (Hardcodet.NotifyIcon.Wpf 等)
+- グローバルホットキー実装方式 (Win32 API 直呼び / ライブラリ利用)
+- 単体テストフレームワーク (xUnit / NUnit / MSTest)
+- Redmine API クライアントライブラリの選定
+- SQLite 移行時のデータマイグレーション方式
+- WorkLogger.Core 分離のタイミングと構成
