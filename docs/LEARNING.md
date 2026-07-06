@@ -840,3 +840,109 @@ var firstActivity = firstProject.Activities.FirstOrDefault() ?? "その他";
 - Microsoft Learn (async void の是非): https://learn.microsoft.com/ja-jp/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming
 
 ---
+### S6-5〜6 で追加習得した内容
+
+#### DispatcherTimer (WPF)
+
+C# のタイマーは 3 種類あり、**WPF UI 更新なら DispatcherTimer 一択**:
+
+| タイマー | 動くスレッド | UI 操作 |
+|---|---|---|
+| `System.Threading.Timer` | ThreadPool | ❌ 例外 |
+| `System.Timers.Timer` | 別スレッド | ❌ 例外 |
+| **`DispatcherTimer`** | **UI スレッド** | ✅ 安全 |
+
+**基本パターン**:
+```csharp
+_elapsedTimer = new DispatcherTimer
+{
+    Interval = TimeSpan.FromSeconds(1)
+};
+_elapsedTimer.Tick += ElapsedTimer_Tick;
+
+// 起動/停止 (冪等)
+_elapsedTimer.Start();
+_elapsedTimer.Stop();
+```
+
+**Closed イベントで Stop 必須** (リソースリーク防止):
+```csharp
+Closed += (s, e) => _elapsedTimer?.Stop();
+```
+
+#### タイマー Start/Stop の設計思想
+
+**設計判断**: 「状態遷移の副作用としてタイマー制御」を `UpdateStateDisplay()` に集約。
+
+- ✅ `UpdateStateDisplay()` は状態変化時 & Tick 時の両方で呼ばれる
+- ✅ Start/Stop は冪等 → 何度呼んでも安全
+- ✅ タイマー制御ロジックが 1 箇所に集約 → 保守しやすい
+
+```csharp
+if (_tracker.State == TrackerState.Idle)
+{
+    _elapsedTimer?.Stop();
+}
+else
+{
+    _elapsedTimer?.Start();
+}
+```
+
+#### LINQ の Where + Select + ToList
+
+**フィルタ + 変換 + リスト化のパイプライン**:
+
+```csharp
+var displayItems = entries
+    .Where(e => e.Type == EntryType.Work && e.EndTime is not null)
+    .Select(e => new HistoryDisplayItem { ... })
+    .ToList();
+```
+
+**PS7 対比**:
+```powershell
+$entries |
+    Where-Object { $_.Type -eq "Work" -and $_.EndTime -ne $null } |
+    ForEach-Object { [PSCustomObject]@{ ... } }
+```
+
+**LINQ は PS7 のパイプラインと同じ発想**。慣れた感覚がそのまま活きる。
+
+#### TimeSpan の書式指定子
+
+- **`TotalHours`**: 合計時間数（例: 5400秒 = 1.5）
+    - `Hours` は 0-23 の時間部分だけ、混同注意
+- **`:F1`**: 小数点以下 1 桁のフォーマット
+- **例**: `$"({duration.Value.TotalHours:F1}h)"` → `"(1.5h)"`
+
+#### static メソッドの使い分け
+
+**判断基準**:
+- **インスタンスフィールドを使う** → 非 static
+- **引数だけで完結** → static (軽量、意図明確)
+
+```csharp
+private static string FormatTimeRange(...)      // 引数だけ → static
+private static string FormatDuration(...)        // 同上
+private string FormatProjectAndActivity(...)     // _projects 使う → 非 static
+```
+
+#### 履歴更新のタイミング設計
+
+**判断**: 「作業終了時 + 業務終了時」のみ更新 (`FileSystemWatcher` は不採用)。
+
+- ❌ 常時監視 (1 秒ごと): やりすぎ、負荷増
+- ❌ ファイル更新検出 (`FileSystemWatcher`): 現在は不要 (2 重起動禁止で対処)
+- ✅ **明示的な更新タイミング**: 「新エントリ追加時のみ」で十分
+
+**Phase 2 以降の拡張**: 複数プロセスや外部ツール連携が必要になった時に FileSystemWatcher 検討。
+
+### 詰まったこと (Day 6 分)
+
+#### using ディレクティブの追加位置
+
+**症状**: `System.Windows.Threading` の追加位置が不明。
+
+**対処**: ファイル先頭、namespace の前、アルファベット順で追加。
+**便利技**: Visual Studio では **Ctrl + .** で自動追加候補が出る。
