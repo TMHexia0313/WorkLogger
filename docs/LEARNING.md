@@ -577,3 +577,115 @@ Day 4 から意識的に採用した学習パターン:
 - Microsoft Learn (null 免除演算子): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/operators/null-forgiving
 
 ---
+
+---
+
+## 2026-07-06 (Day 5: XAML/WPF UI 実装デビュー)
+
+### 学習ゴール
+
+MainWindow の UI 骨組みを XAML で作り、状態表示・操作ボタン・履歴リストを配置する。
+XAML/WPF の主要概念 (Grid, StackPanel, ItemsControl, DataTemplate, Binding) を実装で理解する。
+
+### 理解したこと
+
+#### XAML の思想
+
+- **XAML = XML でオブジェクト生成とプロパティ設定を書く仕組み**
+- 宣言的、階層構造が視覚的
+- HTML/CSS + データバインディング の系譜と近い
+
+#### Grid レイアウト
+
+- `<Grid.RowDefinitions>` で行の高さを定義
+- 高さ指定の 3 パターン:
+    - `Auto`: コンテンツに合わせる
+    - `*`: 残りを埋める (複数あると比率配分)
+    - 固定値 (`Height="100"`)
+- 各要素に `Grid.Row="N"` で配置行を指定
+- **推奨レシピ**: 上下は Auto、メインコンテンツ 1 つを `*` で残り埋め
+
+#### コンテナ選択
+
+- **StackPanel**: 単純な縦/横並び (`Orientation="Horizontal"` / `Vertical"`)
+- **Grid**: 表形式、複雑なレイアウト
+- **GroupBox**: 枠 + タイトル
+- **単一子要素ルール**: Window は 1 つの子要素、複数配置はコンテナ経由
+
+#### Margin / Padding の書式
+
+- **2 値**: `"水平, 垂直"` (左右, 上下)
+- **4 値**: `"左, 上, 右, 下"` (時計回りではなく LTRB)
+- **注意**: 3 値指定は存在しない
+
+#### HorizontalAlignment / VerticalAlignment
+
+- **配置される側の位置**を指定
+- 値: `Left` / `Center` / `Right` / `Stretch`
+- StackPanel の `Orientation` (並べる方向) とは別概念
+
+#### ItemsControl + DataTemplate + Binding
+
+**リスト表示の 3 点セット**:
+
+```xml
+<ItemsControl x:Name="historyList">
+    <ItemsControl.ItemTemplate>
+        <DataTemplate>
+            <StackPanel>
+                <TextBlock Text="{Binding TimeRange}" />
+                <TextBlock Text="{Binding Description}" />
+            </StackPanel>
+        </DataTemplate>
+    </ItemsControl.ItemTemplate>
+</ItemsControl>
+```
+
+コード側で:
+```csharp
+historyList.ItemsSource = samples;  // List<T> を流し込む
+```
+
+**PS7 対比**: `ForEach-Object` に近い。`{Binding}` は `$_` 相当。
+
+#### x:Name
+
+- **XAML 要素に名前を付ける**
+- C# コードから変数名でアクセス可能
+- 例: `x:Name="historyList"` → C# で `historyList.ItemsSource = ...`
+
+#### ScrollViewer
+
+- **中身が溢れたらスクロールバー**
+- `VerticalScrollBarVisibility="Auto"` で自動表示
+- 箱の大きさとスクロール制御を分離する思想
+
+### 詰まったこと
+
+#### WPF はカラー絵文字を標準サポートしない
+
+**症状**: `<TextBlock Text="💤" />` を描画すると、絵文字がモノクロ (白黒) 表示になる。
+
+**原因調査**:
+- WPF は DirectWrite の色付きフォント (COLR/CPAL) を活用しない設計
+- UWP/WinUI の `TextBox.IsColorFontEnabled` に相当する機能なし
+- 2014 年から 2026 年現在まで既知の制約
+
+**試したが効かなかった対処**:
+- `FontFamily="Segoe UI Emoji"` を指定 → 白黒のまま (Segoe UI Emoji 自体がモノクロで描画される)
+
+**判断**: ADR-0022 で「Phase 1 はモノクロで割り切り、Phase 2 で自前アイコン化」を決定。
+
+**学び**:
+- 一次情報 (Microsoft Learn, Stack Overflow) を確認する重要性
+- 推測でエラー対処を進めると時間が無駄になる
+- ライブラリの既知制約は先に調べる癖をつける
+
+### 参考リンク
+
+- Microsoft Learn (Grid class): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/grid
+- Microsoft Learn (ItemsControl): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/itemscontrol
+- Microsoft Learn (Data binding overview): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/data/data-binding-overview
+- Stack Overflow (WPF color emoji): https://stackoverflow.com/questions/49721440/display-colored-emoji-instead-of-black-and-white
+
+---
