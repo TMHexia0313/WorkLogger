@@ -10,7 +10,7 @@ namespace WorkLogger;
 /// メインウィンドウ。
 /// </summary>
 /// <remarks>
-/// Phase 1 実装中は S2 の JSONL 永続化実験用の一時コードを含む。
+/// Phase 1 実装中は S4 の状態機械実験用の一時コードを含む。
 /// 実験完了後にクリーンアップ予定。
 /// </remarks>
 public partial class MainWindow : Window
@@ -20,90 +20,118 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         // ─────────────────────────────────────
-        // S2: JSONL 永続化実験
+        // S4: 状態機械 (TimeTracker) 動作確認実験
         // ─────────────────────────────────────
-        // async void はイベントハンドラ相当なので許容 (Part 5 の例外ケース)
-        _ = RunStorageExperimentAsync();
+        _ = RunTimeTrackerExperimentAsync();
     }
 
     /// <summary>
-    /// JsonLinesStorage を使ってファイルへの書き込み・読み込みを検証する実験。
+    /// TimeTracker の状態遷移と永続化を検証する実験。
     /// </summary>
-    private async Task RunStorageExperimentAsync()
+    private async Task RunTimeTrackerExperimentAsync()
     {
+        var sb = new StringBuilder();
+
         try
         {
-            var storage = new JsonLinesStorage();
+            // ─── 準備: 設定 + サービス初期化 ───
+            var configLoader = new AppConfigLoader();
+            var config = await configLoader.LoadAsync();
+            var storage = new JsonLinesStorage(config.DataDirectory);
+            var tracker = new TimeTracker(storage);
 
-            // ─── 書き込み ───
-            var now = DateTimeOffset.Now;
-            var businessDate = DateOnly.FromDateTime(now.DateTime);
-
-            var entry1 = new WorkEntry(
-                Id: Guid.NewGuid(),
-                Type: EntryType.BusinessStart,
-                BusinessDate: businessDate,
-                StartTime: now,
-                EndTime: null,
-                Description: null,
-                ProjectId: null,
-                ActivityCategory: null,
-                RedmineIssueId: null,
-                SyncedToRedmine: false,
-                IsBackground: false,
-                Notes: null
-            );
-
-            var entry2 = new WorkEntry(
-                Id: Guid.NewGuid(),
-                Type: EntryType.Work,
-                BusinessDate: businessDate,
-                StartTime: now.AddMinutes(1),
-                EndTime: now.AddMinutes(31),
-                Description: "S2 永続化テスト作業",
-                ProjectId: "internal",
-                ActivityCategory: "検証",
-                RedmineIssueId: null,
-                SyncedToRedmine: false,
-                IsBackground: false,
-                Notes: "JsonLinesStorage 動作確認"
-            );
-
-            await storage.AppendAsync(entry1);
-            await storage.AppendAsync(entry2);
-
-            // ─── 読み込み ───
-            var loaded = await storage.ReadByBusinessDateAsync(businessDate);
-
-            // ─── 結果表示 ───
-            var sb = new StringBuilder();
-            sb.AppendLine($"書き込み完了！");
-            sb.AppendLine($"読み込んだエントリ数: {loaded.Count}");
+            sb.AppendLine("=== 初期状態 ===");
+            sb.AppendLine($"State: {tracker.State}");
+            sb.AppendLine($"CurrentBusinessEntry: {(tracker.CurrentBusinessEntry is null ? "null" : "あり")}");
+            sb.AppendLine($"CurrentWorkEntry: {(tracker.CurrentWorkEntry is null ? "null" : "あり")}");
             sb.AppendLine();
 
+            // ─── 1. 業務開始 (Idle → Ready) ───
+            await tracker.StartBusinessAsync();
+            sb.AppendLine("=== StartBusinessAsync() 後 ===");
+            sb.AppendLine($"State: {tracker.State}");
+            sb.AppendLine($"CurrentBusinessEntry: {(tracker.CurrentBusinessEntry is null ? "null" : $"あり (StartTime: {tracker.CurrentBusinessEntry.StartTime:HH:mm:ss})")}");
+            sb.AppendLine();
+
+            // ─── 2. 作業開始 (Ready → Recording) ───
+            await tracker.StartTaskAsync(
+                description: "S4 状態機械実験",
+                projectId: "internal",
+                activityCategory: "検証",
+                notes: "TimeTracker 動作確認"
+            );
+            sb.AppendLine("=== StartTaskAsync() 後 ===");
+            sb.AppendLine($"State: {tracker.State}");
+            sb.AppendLine($"CurrentWorkEntry: {(tracker.CurrentWorkEntry is null ? "null" : $"あり ({tracker.CurrentWorkEntry.Description})")}");
+            sb.AppendLine();
+
+            // ─── 3. 不正遷移の検証: Recording 状態で StartTaskAsync 呼ぶ ───
+            sb.AppendLine("=== 不正遷移テスト: Recording 状態で StartTaskAsync ===");
+            try
+            {
+                await tracker.StartTaskAsync(
+                    description: "二重作業",
+                    projectId: "internal",
+                    activityCategory: "その他"
+                );
+                sb.AppendLine("⚠ 例外が発生しませんでした（想定外）");
+            }
+            catch (InvalidOperationException ex)
+            {
+                sb.AppendLine($"✓ 期待通りの例外: {ex.Message}");
+            }
+            sb.AppendLine();
+
+            // ─── 4. Recording 状態で EndBusinessAsync (ADR-0021 連鎖実行) ───
+            sb.AppendLine("=== EndBusinessAsync() (Recording 状態、連鎖実行) ===");
+            await tracker.EndBusinessAsync();
+            sb.AppendLine($"State: {tracker.State}");
+            sb.AppendLine($"CurrentBusinessEntry: {(tracker.CurrentBusinessEntry is null ? "null" : "あり")}");
+            sb.AppendLine($"CurrentWorkEntry: {(tracker.CurrentWorkEntry is null ? "null" : "あり")}");
+            sb.AppendLine();
+
+            // ─── 5. JSONL ファイルの内容確認 ───
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var loaded = await storage.ReadByBusinessDateAsync(today);
+            sb.AppendLine($"=== 今日の JSONL 内容 (計 {loaded.Count} 件) ===");
             foreach (var entry in loaded)
             {
-                sb.AppendLine($"[{entry.Type}] {entry.StartTime:HH:mm:ss}");
-                sb.AppendLine($"  Description: {entry.Description ?? "(なし)"}");
-                sb.AppendLine($"  Project: {entry.ProjectId ?? "(なし)"} / {entry.ActivityCategory ?? "(なし)"}");
-                sb.AppendLine();
+                var duration = entry.Duration?.ToString(@"hh\:mm\:ss") ?? "(進行中)";
+                sb.AppendLine($"[{entry.Type}] {entry.StartTime:HH:mm:ss} - {entry.EndTime:HH:mm:ss} ({duration})");
+                if (entry.Description is not null)
+                {
+                    sb.AppendLine($"  {entry.Description}");
+                }
+            }
+            sb.AppendLine();
+
+            // ─── 6. Idle 状態で StartTaskAsync (追加の不正遷移テスト) ───
+            sb.AppendLine("=== 不正遷移テスト: Idle 状態で StartTaskAsync ===");
+            try
+            {
+                await tracker.StartTaskAsync(
+                    description: "業務開始してないのに作業開始",
+                    projectId: "internal",
+                    activityCategory: "その他"
+                );
+                sb.AppendLine("⚠ 例外が発生しませんでした（想定外）");
+            }
+            catch (InvalidOperationException ex)
+            {
+                sb.AppendLine($"✓ 期待通りの例外: {ex.Message}");
             }
 
-            // ファイルパスも表示（実物を確認するため）
-            var fileName = $"{businessDate:yyyy-MM}.jsonl";
-            var fullPath = Path.GetFullPath(Path.Combine("./data/logs", fileName));
-            sb.AppendLine($"ファイル位置: {fullPath}");
-
-            MessageBox.Show(sb.ToString(), "S2 永続化実験結果");
+            MessageBox.Show(sb.ToString(), "S4 状態機械実験結果");
         }
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"例外の型: {ex.GetType().FullName}\n\n" +
+                $"予期しないエラー\n\n" +
+                $"例外の型: {ex.GetType().FullName}\n" +
                 $"メッセージ: {ex.Message}\n\n" +
-                $"内部例外: {ex.InnerException?.Message ?? "(なし)"}\n\n" +
-                $"スタックトレース:\n{ex.StackTrace}",
-                "エラーが発生しました");
+                $"スタックトレース:\n{ex.StackTrace}\n\n" +
+                $"これまでの出力:\n{sb}",
+                "エラー");
         }
     }
 }
