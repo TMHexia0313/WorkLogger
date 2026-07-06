@@ -326,25 +326,26 @@ public partial class MainWindow : Window
 
         try
         {
-            // 暫定: 最初のプロジェクトの最初の作業分類を使う (S7 でダイアログに置換)
-            var firstProject = _projects.FirstOrDefault();
-            if (firstProject is null)
+            // ダイアログを開いて入力を取得
+            var dialog = new TaskStartDialog(_projects)
             {
-                MessageBox.Show(
-                    "プロジェクトマスタが空です。projects.json を確認してください。",
-                    "作業開始",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                Owner = this
+            };
+
+            var result = dialog.ShowDialog();
+            if (result != true)
+            {
+                // キャンセル or 閉じられた
                 return;
             }
 
-            var firstActivity = firstProject.Activities.FirstOrDefault() ?? "その他";
-
+            // ★ ダイアログの入力値を TimeTracker に渡す
             await _tracker.StartTaskAsync(
-                description: "(暫定) 作業内容未指定",
-                projectId: firstProject.Id,
-                activityCategory: firstActivity,
-                notes: "S7 でダイアログ実装予定");
+                description: dialog.InputDescription,
+                projectId: dialog.SelectedProjectId,
+                activityCategory: dialog.SelectedActivityCategory,
+                redmineIssueId: dialog.InputRedmineIssueId,
+                notes: dialog.InputNotes);
 
             UpdateStateDisplay();
         }
