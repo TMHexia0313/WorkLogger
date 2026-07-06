@@ -37,8 +37,11 @@ public partial class MainWindow : Window
     /// <summary>状態機械 (業務・作業の状態管理)。</summary>
     private TimeTracker? _tracker;
 
+    private RecoveryService? _recoveryService;
     /// <summary>プロジェクトマスタ一覧 (作業開始ダイアログで使用予定)。</summary>
     private IReadOnlyList<ProjectMaster> _projects = Array.Empty<ProjectMaster>();
+
+    private CurrentEntryJsonStorage? _currentEntryStorage;
 
 
     // ─── UI 更新用タイマー ───
@@ -68,6 +71,11 @@ public partial class MainWindow : Window
     /// </remarks>
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+
+        System.Diagnostics.Debug.WriteLine(
+                $"[MainWindow] MainWindow_Loaded 呼び出し ({DateTimeOffset.Now:HH:mm:ss.fff})");
+        Loaded -= MainWindow_Loaded;
+
         try
         {
             // 1. 設定読み込み
@@ -82,7 +90,11 @@ public partial class MainWindow : Window
             _projects = await _projectRepo.LoadAllAsync();
 
             // 4. 状態機械初期化
-            _tracker = new TimeTracker(_storage);
+            _currentEntryStorage = new CurrentEntryJsonStorage(_config.DataDirectory);
+            _tracker = new TimeTracker(_storage, _currentEntryStorage);
+            _recoveryService = new RecoveryService(_storage, _currentEntryStorage, _tracker);
+
+            //await CheckAndHandleRecoveryAsync();
 
             // タイマー初期化 (Start/Stop は UpdateStateDisplay で制御)
             _elapsedTimer = new DispatcherTimer
@@ -90,6 +102,11 @@ public partial class MainWindow : Window
                 Interval = TimeSpan.FromSeconds(1)
             };
             _elapsedTimer.Tick += ElapsedTimer_Tick;
+
+
+            // ★ 起動時リカバリチェック (S9-5c)
+            await CheckAndHandleRecoveryAsync();
+
 
 
             // 5. 履歴表示 (S6-6 で実データ版に置き換え予定)
@@ -440,6 +457,52 @@ public partial class MainWindow : Window
     private void ElapsedTimer_Tick(object? sender, EventArgs e)
     {
         UpdateStateDisplay();
+    }
+
+    /// <summary>
+    /// 起動時に current.json をチェックし、未終了エントリがあればリカバリダイアログを表示する。
+    /// </summary>
+    private async Task CheckAndHandleRecoveryAsync()
+    {
+        if (_currentEntryStorage is null || _recoveryService is null)
+        {
+            return;
+        }
+
+        // current.json を読み込み
+        var state = await _currentEntryStorage.LoadAsync();
+
+        // ファイルなし or 空状態なら通常起動
+        if (state is null || !state.HasUnfinishedEntry)
+        {
+            // 空 state ファイルが残ってた場合は削除
+            if (state is not null)
+            {
+                await _currentEntryStorage.ClearAsync();
+            }
+            return;
+        }
+        // 未終了エントリあり: リカバリダイアログ表示
+        var dialog = new RecoveryDialog(state)
+        {
+            Owner = this
+        };
+
+        var result = dialog.ShowDialog();
+
+        if (result != true)
+        {
+            // キャンセルされた: current.json はそのまま、Idle 状態で起動
+
+            System.Diagnostics.Debug.WriteLine(
+                    "[MainWindow] 想定外: リカバリダイアログが true 以外で閉じられました");
+
+            return;
+        }
+
+        // ユーザーの選択に応じたリカバリ処理を実行
+        await _recoveryService.ExecuteAsync(state, dialog.SelectedChoice);
+
     }
 
 }

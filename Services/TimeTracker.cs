@@ -23,6 +23,11 @@ public class TimeTracker
     /// <summary>永続化サービス（依存性注入）。</summary>
     private readonly IStorageService _storage;
 
+
+    /// <summary>current.json 管理サービス（進行中エントリのスナップショット）。</summary>
+    private readonly ICurrentEntryStorage _currentEntryStorage;
+
+
     /// <summary>現在の業務日を決定するためのクロック関数（テスト容易性のため）。</summary>
     private readonly Func<DateTimeOffset> _clock;
 
@@ -38,9 +43,10 @@ public class TimeTracker
     /// <summary>
     /// <see cref="TimeTracker"/> の新しいインスタンスを初期化する。
     /// </summary>
-    public TimeTracker(IStorageService storage, Func<DateTimeOffset>? clock = null)
+    public TimeTracker(IStorageService storage, ICurrentEntryStorage currentEntryStorage, Func<DateTimeOffset>? clock = null)
     {
         _storage = storage;
+        _currentEntryStorage = currentEntryStorage;
         _clock = clock ?? (() => DateTimeOffset.Now);
     }
 
@@ -50,7 +56,7 @@ public class TimeTracker
     /// <exception cref="InvalidOperationException">
     /// <see cref="TrackerState.Idle"/> 以外の状態で呼び出された場合。
     /// </exception>
-    public Task StartBusinessAsync(CancellationToken cancellationToken = default)
+    public async Task StartBusinessAsync(CancellationToken cancellationToken = default)
     {
         // 前提条件チェック
         if (State != TrackerState.Idle)
@@ -83,7 +89,7 @@ public class TimeTracker
         CurrentBusinessEntry = businessEntry;
         State = TrackerState.Ready;
 
-        return Task.CompletedTask;
+        await SaveCurrentStateAsync(cancellationToken);
     }
 
     /// <summary>
@@ -92,7 +98,7 @@ public class TimeTracker
     /// <exception cref="InvalidOperationException">
     /// <see cref="TrackerState.Ready"/> 以外の状態で呼び出された場合。
     /// </exception>
-    public Task StartTaskAsync(
+    public async Task StartTaskAsync(
         string description,
         string projectId,
         string activityCategory,
@@ -131,7 +137,7 @@ public class TimeTracker
         CurrentWorkEntry = workEntry;
         State = TrackerState.Recording;
 
-        return Task.CompletedTask;
+        await SaveCurrentStateAsync(cancellationToken);
     }
 
     /// <summary>
@@ -159,6 +165,8 @@ public class TimeTracker
         // 状態更新
         CurrentWorkEntry = null;
         State = TrackerState.Ready;
+
+        await SaveCurrentStateAsync(cancellationToken);
     }
 
     /// <summary>
@@ -195,5 +203,75 @@ public class TimeTracker
         // 状態更新
         CurrentBusinessEntry = null;
         State = TrackerState.Idle;
+
+        await _currentEntryStorage.ClearAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// 前回起動時のエントリ状態から TimeTracker を復元する（起動時リカバリ用）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// このメソッドは通常の状態遷移メソッドではなく、
+    /// 起動時に current.json から読み込んだ状態を反映するための特殊操作。
+    /// </para>
+    /// <para>
+    /// 現在の状態が <see cref="TrackerState.Idle"/> の時のみ呼び出し可能。
+    /// 途中で呼ぶと状態機械の整合性が壊れる。
+    /// </para>
+    /// </remarks>
+    /// <param name="businessEntry">復元する業務エントリ。</param>
+    /// <param name="workEntry">復元する作業エントリ（作業中でなければ null）。</param>
+    /// <exception cref="InvalidOperationException">
+    /// 現在の状態が <see cref="TrackerState.Idle"/> でない場合。
+    /// </exception>
+    public void RestoreState(WorkEntry? businessEntry, WorkEntry? workEntry)
+    {
+        if (State != TrackerState.Idle)
+        {
+            throw new InvalidOperationException(
+                $"復元は Idle 状態でのみ実行できます。現在の状態: {State}");
+        }
+
+        if (businessEntry is null && workEntry is not null)
+        {
+            throw new InvalidOperationException(
+                "作業エントリのみで業務エントリなしの復元は不正な状態です。");
+        }
+
+        CurrentBusinessEntry = businessEntry;
+        CurrentWorkEntry = workEntry;
+
+        // 状態を決定
+        if (businessEntry is null)
+        {
+            State = TrackerState.Idle;  // 復元するものがない
+        }
+        else if (workEntry is null)
+        {
+            State = TrackerState.Ready;  // 業務中、作業なし
+        }
+        else
+        {
+            State = TrackerState.Recording;  // 業務中、作業中
+        }
+    }
+
+    /// <summary>
+    /// 現在の状態を current.json に保存する（内部ヘルパー）。
+    /// </summary>
+    /// <remarks>
+    /// 各状態遷移メソッドから呼ばれる。
+    /// 業務終了時は <see cref="ICurrentEntryStorage.ClearAsync"/> を使うため、このメソッドは使わない。
+    /// </remarks>
+    private async Task SaveCurrentStateAsync(CancellationToken cancellationToken)
+    {
+        var state = new CurrentEntryState(
+            BusinessEntry: CurrentBusinessEntry,
+            WorkEntry: CurrentWorkEntry,
+            SavedAt: _clock()
+        );
+        await _currentEntryStorage.SaveAsync(state, cancellationToken);
+    }
+
 }
