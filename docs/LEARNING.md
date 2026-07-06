@@ -1157,3 +1157,160 @@ InputRedmineIssueId =*string.IsNullOrWhiteSpace(redmineI*sueIdTextBox.Text)
 - Microsoft Learn (TextBo*.AcceptsReturn): https://learn.mic*osoft.com/ja-jp/dotnet/api/system.*indows.controls.textbox.acceptsret*rn
 
 ---
+
+---
+
+## 2026-07-06 (Day 8: 起動時リカバリ機構の実装)
+
+### 学習ゴール
+
+current.json のアトミック書き込みと、起動時の未終了エントリ検出 → 4 択リカバリダイアログ
+を実装し、クラッシュ耐性を持つツールに完成させる。
+
+### 理解したこと
+
+#### アトミック書き込みパターン
+
+**3 ファイル戦略**:
+- `current.json`: 現行の正式ファイル
+- `current.json.tmp`: 書き込み中の一時ファイル
+- `current.json.bak`: 直前バージョンのバックアップ
+
+**書き込み手順**:
+1. `.tmp` に新内容を書き込む
+2. 既存の `.json` を `.bak` にリネーム (退避)
+3. `.tmp` を `.json` にリネーム (正式化)
+
+**リネームがアトミック**な理由: NTFS ファイルシステムで、同一ディスク内の
+File.Move は原子的に完了 or 失敗する (中途半端な状態にならない)。
+
+**復旧手順**:
+1. `.json` が存在 → それを使う
+2. `.json` が壊れていて `.bak` があれば → `.bak` から復旧
+3. どちらもなければ → null (初回起動 or 正常終了後)
+
+#### CurrentEntryState の設計
+
+```csharp
+public record CurrentEntryState(
+    WorkEntry? BusinessEntry,
+    WorkEntry? WorkEntry,
+    DateTimeOffset SavedAt
+)
+{
+    [JsonIgnore]
+    public bool HasUnfinishedEntry => BusinessEntry is not null || WorkEntry is not null;
+}
+```
+
+**設計ポイント**:
+- 進行中エントリ (業務・作業) のスナップショット
+- `SavedAt` はリカバリ時の "推定終了時刻" として活用
+- `HasUnfinishedEntry` は計算プロパティ、`[JsonIgnore]` で永続化除外
+
+#### 4 択リカバリの設計
+
+| 選択肢 | シナリオ | 処理 |
+|---|---|---|
+| (1) 最終保存時刻で終了 | クラッシュ、確実に働いてた時刻まで記録 | savedAt を EndTime に、JSONL 追記 |
+| (2) 現在時刻で終了 | 「今終了する」判断 | Now を EndTime に、JSONL 追記 |
+| (3) そのまま復元 | まだ業務中、続きから | TimeTracker に状態復元 |
+| (4) 破棄 | 記録を無かったことに | JSONL 追記なし、current.json 削除 |
+
+**設計思想**: (1) が推奨初期選択 = Enter 連打で最も安全な選択が発火する。
+(4) 破棄は 2 段階確認で誤操作防止。
+
+#### 依存性注入で 4 サービス連携
+
+RecoveryService は 4 サービスに依存:
+- `IStorageService`: JSONL 追記
+- `ICurrentEntryStorage`: current.json 操作
+- `TimeTracker`: 状態復元
+- `Func<DateTimeOffset>`: 現在時刻 (テスト容易性)
+
+**関心の分離**: MainWindow は UI 制御に集中、リカバリロジックは RecoveryService。
+
+#### RadioButton と GroupName
+
+```xml
+<RadioButton GroupName="RecoveryChoice" IsChecked="True" />
+```
+
+- 同じ `GroupName` 内で 1 つだけ選択可能
+- `IsChecked="True"` で初期選択
+- WPF の RadioButton は `IsChecked` プロパティで状態管理
+
+#### 「判断を強制する UI」の設計
+
+**キャンセル削除の設計判断** (実装時発見):
+- リカバリは "判断を求める" 場面 → キャンセル = 保留は不自然
+- キャンセル後の動作が曖昧 (current.json 残る、業務開始で上書き)
+- **4 択のいずれかを必ず選ばせる** = 責任所在が明確
+
+**× ボタン無効化の実装**:
+```csharp
+private void Window_Closing(object? sender, CancelEventArgs e)
+{
+    if (!_okConfirmed)
+    {
+        MessageBox.Show(...);
+        e.Cancel = true;  // 閉じるをキャンセル
+    }
+}
+```
+
+**WPF の Window.Closing イベント**は `CancelEventArgs.Cancel = true` で
+閉じる操作をブロックできる。ATM や銀行 UI と同じ「決断を強制する」思想。
+
+### 詰まったこと
+
+#### バグ 1: NullReferenceException (S9-3)
+
+**症状**: `SaveCurrentStateAsync` で `_currentEntryStorage.SaveAsync(...)` が
+NullReferenceException を投げる。
+
+**原因**: TimeTracker のコンストラクタで `_currentEntryStorage = currentEntryStorage;`
+の代入が漏れていた。
+
+**警告**: Visual Studio は CS8618 (nullable non-null 必須の未初期化) 警告を
+出していたが、警告は無視できるため見落とした。
+
+**学び**:
+- **警告も見る癖をつける** (エラーだけでなく)
+- **必須依存は non-nullable** で宣言 → コンパイル時に代入漏れ検知
+- **プライマリコンストラクタ** (C# 12+) だと構文レベルで漏れを防げる
+
+#### バグ 2: リカバリダイアログが 2 回表示 (S9-5c)
+
+**症状**: リカバリダイアログが起動時に 2 回連続で出る。
+
+**調査プロセス**:
+1. 最初は「Loaded イベントが 2 回発火」と推測 → 外れ
+2. `Loaded -= MainWindow_Loaded` で 1 回化 → 症状変わらず
+3. `CheckAndHandleRecoveryAsync` にスタックトレース出力追加
+4. **同じ `MainWindow_Loaded` から異なる行番号 (line 97 と line 108) で 2 回呼ばれてる** ことが判明
+5. **`MainWindow_Loaded` の中に `await CheckAndHandleRecoveryAsync();` が 2 箇所書かれていた**
+
+**原因**: リファクタ時に既存の呼び出しを削除せず、新しい位置にも追加してしまった。
+
+**学び**:
+- **修正時は Git diff を確認**（何を追加し何を残したか）
+- **検索機能で重複呼び出しがないか確認**
+- **スタックトレースの行番号で "同じメソッドから複数呼ばれてる" を判別**
+- **ログ取得は根本原因特定の最強ツール**
+
+#### 設計改善: キャンセル削除
+
+**気づき**: (3) 復元後にキャンセルすると current.json が残り、次に業務開始
+すると上書きされて未終了エントリが消える。
+
+**判断**: 「キャンセル = 判断保留」の意図が UI で実現できない → キャンセル削除。
+必ず 4 択のいずれかを選ばせる。
+
+### 参考リンク
+
+- Microsoft Learn (File.Move): https://learn.microsoft.com/ja-jp/dotnet/api/system.io.file.move
+- Microsoft Learn (Window.Closing): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.window.closing
+- Microsoft Learn (RadioButton): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.radiobutton
+
+---
