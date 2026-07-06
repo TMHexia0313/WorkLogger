@@ -946,3 +946,214 @@ private string FormatProjectAndActivity(...)     // _projects 使う → 非 sta
 
 **対処**: ファイル先頭、namespace の前、アルファベット順で追加。
 **便利技**: Visual Studio では **Ctrl + .** で自動追加候補が出る。
+
+---
+
+---
+
+## 2026-07-06 (Day 7: WPF モーダルダイアログの実装)
+
+### 学習ゴール
+
+作業開始時にプロジェクト・作業分類・作業内容などを入力するモーダルダイアログを実装し、
+入力値を TimeTracker.StartTaskAsync() に渡して JSONL に永続化する仕組みを完成させる。
+
+### 理解したこと
+
+#### モーダルダイアログ vs モードレスダイアログ
+
+**判断基準 (Hexia の言語化)**:
+> **「状態を触ったり、挙動を変えたりする操作は "安全に倒す" ためにモーダルで止める」**
+
+| 種類 | 制御方法 | 用途 |
+|---|---|---|
+| **モーダル** | `ShowDialog()` | 状態変更を伴う入力 (作業開始、設定変更) |
+| **モードレス** | `Show()` | 参照のみ (バージョン情報、通知) |
+
+**モーダル/モードレスと Owner は別概念**:
+- モーダル/モードレス: `ShowDialog()` vs `Show()` で決まる
+- Owner: `dialog.Owner = this;` で Z-order とライフサイクルの親子関係
+- **両方指定するのが定型パターン**
+
+#### ダイアログの定型属性
+
+```xml
+<Window Title="作業開始"
+        Height="480" Width="450"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False">
+```
+
+| 属性 | 効果 |
+|---|---|
+| `WindowStartupLocation="CenterOwner"` | 親の中央に表示 |
+| `ResizeMode="NoResize"` | サイズ変更不可 |
+| `ShowInTaskbar="False"` | タスクバーに独立して表示しない |
+
+**ボタンの定型属性**:
+- `IsCancel="True"`: Esc キーで発火
+- `IsDefault="True"`: Enter キーで発火
+
+#### DialogResult による結果通知
+
+```csharp
+private void OkButton_Click(object sender, RoutedEventArgs e)
+{
+    DialogResult = true;   // ← 自動でダイアログが閉じる
+}
+
+private void CancelButton_Click(object sender, RoutedEventArgs e)
+{
+    DialogResult = false;
+}
+```
+
+呼び出し側:
+```csharp
+if (dialog.ShowDialog() == true) { /* OK */ }
+```
+
+**値の意味**:
+- `true`: OK 押**- `false`: Cancel 押下
+- `null`: Dia*ogResult 未設定 (× クローズ*の特殊ケース)
+
+#### ComboBox の使い方
+
+**基*パターン**:
+```xml
+<ComboBox x:Name="p*ojectComboBox"
+          *isplayMemberPath="DisplayName"
+   *      SelectionChanged="ProjectCom*oBox_SelectionChanged"*/>
+```
+
+**特徴**:
+- **`ItemsSource`**: リストを渡すだけで*動表示 (ItemsControl と同じ思想)
+- **`Disp*ayMemberPath`**: オブジェクトのど*プロパティを表示するか
+- **`SelectionChanged`**: 選択変更時のイベント
+- **`S*lectedItem`**: 選択された要素そのもの (object* 型)
+
+#### *omboBox の連動更新 (プロジェクト → 作業分類)
+
+```*sharp
+private void ProjectComboBox*SelectionChanged(object sender, S*lectionChangedEventArgs e)
+{
+    i* (projectComboBox.SelectedItem is *rojectMaster selectedProject)
+    *
+        activityCom*oBox.ItemsSource = selectedProject*Activities;
+        if (selectedPr*ject.Activities.Count > 0)
+       *{
+            activityComboBox.Sel*ctedIndex = 0;*        }
+    }
+}
+```
+
+**ポイント**:
+-*`is` パターンで*チェック + キャスト
+- 選択されたプロジェクトの Activit*es を*業分類 ComboBox に流し込む
+- 初期選択も設定 (UX *上)
+
+#### TextBox の複数行入力
+
+**メモ欄のような*数行入力**:
+```*ml
+<TextBox x:Name="notesTextBox"
+*        Height="60"
+         Accep*sReturn="True"           ←*Enter で改行
+         TextWrapping="W*ap"            ← 長文で折り返し*         VerticalScrollBarVisibili*y="Auto" />
+```
+
+**Enter キーの挙動**:
+* 通常の TextBox: Enter*で「開始」ボタン発火 (`IsDefault` の効*)
+- **`AcceptsReturn="True"` の Tex*Box**: Enter で改行
+
+#### 入力値バリデーション
+***必*項目チェックのベストプラクティス**:
+```csharp
+if (*tring.IsNullOrWhiteSpace(descripti*nTextBox.Text))
+{
+    MessageBox.S*ow("作業内容を入力してください。", ...);
+    des*riptionTextBox.Focus();   // ← エラー*目にフォーカスを戻す
+    return;
+}
+```
+
+**`I*NullOrWhiteSpace` の意義**:
+- `null` * 空文字 `""` / 空白のみ `"   "` を一発でチェック
+* `== ""` だと空白のみを見逃す
+- PS7 の `:IsNu*lOrWhiteSpace($x)` と同じ
+
+**エラー時のフォー*ス移動**:
+- MessageBox 閉じた後、エラー項目にフォー*スを戻す
+- UX 向上、ユーザーが即座に修正できる
+
+#### コ*ストラクタ引数による依存注入
+
+**なぜコンストラクタで渡す?**:*```csharp
+public TaskStartDialog(I*eadOnlyList<ProjectMaster> project*)
+{
+    InitializeComponent();
+   *_projects = projects;
+    // ...
+}*```
+
+- **必須データを "作れた時点で確定" させる**
+-***後から null になるリスクを排除**
+- **readonl* フィールドに保存** → 途中で変更されない保証
+- **他の選択*の欠点**:
+    - `public` フィールド代入: 代入し*れバグの温床
+    - static 共有: グローバル状態、テス*困難
+
+#### 入力値保持プロパティ
+
+```csharp
+pub*ic string SelectedProjectId { get;*private set; } = "";
+public string*InputDescription { get; private se*; } = "";
+public string? InputRedm*neIssueId { get; private set; }
+pu*lic string? InputNotes { get; priv*te set; }
+```
+
+**設計方針**:
+- **外部から読*取り可、書き込み不可** (`private set`)
+- **初*値 `""`** で null 参照エラー防止
+- **任意項目は *string?`** で null 許容
+- **`{ get; p*ivate set; }` パターン** = S4 の `TimeT*acker.State` と同じ
+
+#### 空文字の null 正*化
+
+```csharp
+InputRedmineIssueId =*string.IsNullOrWhiteSpace(redmineI*sueIdTextBox.Text)
+    ? null
+    * redmineIssueIdTextBox.Text.Trim()*
+```
+
+**意義**:
+- **空文字 `""` と null *混在すると集計時に困る**
+- **業務ロジック上「入力なし」は n*ll に統一**
+- **`Trim()` で前後の空白削除**
+
+*### 段階的実装のパターン
+
+**S7 の実装は 6 ステップに分***:
+1. S7-1: 座学
+2. S7-2: ダイアログ骨格 (*の器)
+3. S7-3: ComboBox の連動更新
+4. S7-*: TextBox 入力欄追加 (見た目完成)
+5. S7-5: バ*デーション + 値保持
+6. S7-6: MainWindow から*力値受け取り (完成)
+
+**利点**:
+- 各段階で動作確認できる*- 詰まったら 1 段階前に戻れる
+- コミット単位を細かくできる *今回は最終コミットで一括だが)
+- 「動く汚いコード」→「バリデーシ*ン追加」→「本物の入力反映」の順で完成度を上げる
+
+### 詰まった*と
+
+なし (S7 は座学と実装が段階的で、詰まる箇所がなかった)。*
+### 参考リンク
+
+- Microsoft Learn (Dia*og boxes overview): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/app-development/dialog-boxes-ov*rview
+- Microsoft Learn (ComboBox)* https://learn.microsoft.com/ja-jp*dotnet/api/system.windows.controls*combobox
+- Microsoft Learn (TextBo*.AcceptsReturn): https://learn.mic*osoft.com/ja-jp/dotnet/api/system.*indows.controls.textbox.acceptsret*rn
+
+---
