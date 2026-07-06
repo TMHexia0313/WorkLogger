@@ -23,7 +23,7 @@
 | #adr-0003-データ永続化フォーマットに-json-lines-を採用 | データ永続化フォーマットに JSON Lines を採用 | ✅ Accepted |
 | [ADR-0004](#adr-0004-データ保存先を-exe-同梱の-figjson-で変更可能にする | データ保存先を exe 同梱の ./data とする | ✅ Accepted |
 | [ADR-0005](#adr-0005-json-シリアライザに-systを採用 | JSON シリアライザに System.Text.Json を採用 | ✅ Accepted |
-| [ADR-0006](#型に-datetimeoffset-を採用 | 時刻型に DateTimeOffset を採用 | ✅ Accepted |
+| [ADR-0006](#型に-datetimeoffset-を採用 | 時刻型に DateTimeOffset を採用 | ✅ Accepted(実装時発見あり: 2026-07-06) |
 | [ADR-0007](#adr-0007-業務日概念を導入し-businessdate-フィールドとして持入 || ✅ Accepted |
 | [ADR-0008](#adr-0008-業務日切り替essdaycutoffhour-として設定可能にする | 業務日切り替わり時刻を設定可能にする | ✅ Accepted |
 | [ADR-0009](#adr-0009-businessstartend-をペア管理-1 BusinessStart/End をペア管理する || ✅ Accepted |
@@ -294,6 +294,42 @@ Hexia の要望として以下があった:
 **Negative**
 - `DateTime` を期待する外部ライブラリと組み合わせる際に変換が必要
 - `DateOnly` は `System.Text.Json` の標準対応が弱く、カスタムコンバータが必要
+
+### 実装時の発見 (2026-07-06)
+
+Phase 1 実装中に以下を発見した。設計時の想定を修正する。
+
+#### 発見 1: `DateOnly` は `System.Text.Json` の標準対応済み
+
+.NET 8 以降 (本プロジェクトは .NET 10) では、`System.Text.Json` が `DateOnly` を
+標準サポートしており、カスタムコンバータは不要だった。
+
+- 出力形式: `"2026-07-06"` (ISO 8601 準拠、意図通り)
+- **判断**: `DateOnlyJsonConverter` の実装は不要と判断し、実装しない
+
+#### 発見 2: `DateTimeOffset` の精度が過剰
+
+標準シリアライザは `DateTimeOffset` をマイクロ秒精度 (7桁) で出力する。
+
+- 標準出力例: `"2026-07-06T09:49:55.3072535+09:00"`
+- 稼働時間記録用途では**秒精度で十分**であり、以下の理由から秒精度に丸める:
+    - 人間可読性の維持 (ログ目視時)
+    - 集計時の秒未満誤差回避
+    - JSONL ファイルの可読性向上
+
+- **判断**: `DateTimeOffsetJsonConverter` を新規実装し、秒精度に丸める
+- 出力形式: `"2026-07-06T09:54:05+09:00"`
+
+#### 修正されたコンバータ実装方針
+
+| 型 | 当初計画 | 実装後 |
+|---|---|---|
+| `DateOnly` | カスタムコンバータ実装 | 標準対応で不要 |
+| `DateTimeOffset` | 標準対応で対応不要 | **カスタムコンバータ実装** (精度制御のため) |
+
+**ADR-0006 の Negative 項目 "`DateOnly` は `System.Text.Json` の標準対応が弱く、
+カスタムコンバータが必要" は誤りだった。** ただし ADR は履歴として保持し、
+本セクションで訂正する運用とする。
 
 ### Alternatives Considered
 
