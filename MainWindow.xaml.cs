@@ -1,8 +1,8 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Encodings.Web;
+﻿using System.IO;
+using System.Text;
 using System.Windows;
 using WorkLogger.Models;
+using WorkLogger.Services;
 
 namespace WorkLogger;
 
@@ -10,7 +10,7 @@ namespace WorkLogger;
 /// メインウィンドウ。
 /// </summary>
 /// <remarks>
-/// Phase 1 実装中は S1 の JSON シリアライズ実験用の一時コードを含む。
+/// Phase 1 実装中は S2 の JSONL 永続化実験用の一時コードを含む。
 /// 実験完了後にクリーンアップ予定。
 /// </remarks>
 public partial class MainWindow : Window
@@ -20,58 +20,89 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         // ─────────────────────────────────────
-        // S1-5: JSON シリアライズ実験
+        // S2: JSONL 永続化実験
         // ─────────────────────────────────────
-        RunJsonExperiment();
+        // async void はイベントハンドラ相当なので許容 (Part 5 の例外ケース)
+        _ = RunStorageExperimentAsync();
     }
 
     /// <summary>
-    /// WorkEntry を JSON にシリアライズしてみる実験。
+    /// JsonLinesStorage を使ってファイルへの書き込み・読み込みを検証する実験。
     /// </summary>
-    private void RunJsonExperiment()
+    private async Task RunStorageExperimentAsync()
     {
-        // 実験用の WorkEntry を1つ作成
-        var entry = new WorkEntry(
-            Id: Guid.NewGuid(),
-            Type: EntryType.Work,
-            BusinessDate: DateOnly.FromDateTime(DateTime.Now),
-            StartTime: DateTimeOffset.Now,
-            EndTime: null,
-            Description: "JSONシリアライズ実験",
-            ProjectId: "internal",
-            ActivityCategory: "検証",
-            RedmineIssueId: null,
-            SyncedToRedmine: false,
-            IsBackground: false,
-            Notes: "エラーが出るか確認"
-        );
-
-        // JSON シリアライザのオプション
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,                                       // 見やすく整形
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,           // camelCase
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,       // 日本語をエスケープしない
-            Converters =
-            {
-                new JsonStringEnumConverter(),                            // Enum を文字列で
-                new DateTimeOffsetJsonConverter()
-            }
-        };
-
         try
         {
-            // ★ ここで例外が出る想定（DateOnly 未対応のため）★
-            string json = JsonSerializer.Serialize(entry, options);
-            MessageBox.Show(json, "JSON シリアライズ結果");
+            var storage = new JsonLinesStorage();
+
+            // ─── 書き込み ───
+            var now = DateTimeOffset.Now;
+            var businessDate = DateOnly.FromDateTime(now.DateTime);
+
+            var entry1 = new WorkEntry(
+                Id: Guid.NewGuid(),
+                Type: EntryType.BusinessStart,
+                BusinessDate: businessDate,
+                StartTime: now,
+                EndTime: null,
+                Description: null,
+                ProjectId: null,
+                ActivityCategory: null,
+                RedmineIssueId: null,
+                SyncedToRedmine: false,
+                IsBackground: false,
+                Notes: null
+            );
+
+            var entry2 = new WorkEntry(
+                Id: Guid.NewGuid(),
+                Type: EntryType.Work,
+                BusinessDate: businessDate,
+                StartTime: now.AddMinutes(1),
+                EndTime: now.AddMinutes(31),
+                Description: "S2 永続化テスト作業",
+                ProjectId: "internal",
+                ActivityCategory: "検証",
+                RedmineIssueId: null,
+                SyncedToRedmine: false,
+                IsBackground: false,
+                Notes: "JsonLinesStorage 動作確認"
+            );
+
+            await storage.AppendAsync(entry1);
+            await storage.AppendAsync(entry2);
+
+            // ─── 読み込み ───
+            var loaded = await storage.ReadByBusinessDateAsync(businessDate);
+
+            // ─── 結果表示 ───
+            var sb = new StringBuilder();
+            sb.AppendLine($"書き込み完了！");
+            sb.AppendLine($"読み込んだエントリ数: {loaded.Count}");
+            sb.AppendLine();
+
+            foreach (var entry in loaded)
+            {
+                sb.AppendLine($"[{entry.Type}] {entry.StartTime:HH:mm:ss}");
+                sb.AppendLine($"  Description: {entry.Description ?? "(なし)"}");
+                sb.AppendLine($"  Project: {entry.ProjectId ?? "(なし)"} / {entry.ActivityCategory ?? "(なし)"}");
+                sb.AppendLine();
+            }
+
+            // ファイルパスも表示（実物を確認するため）
+            var fileName = $"{businessDate:yyyy-MM}.jsonl";
+            var fullPath = Path.GetFullPath(Path.Combine("./data/logs", fileName));
+            sb.AppendLine($"ファイル位置: {fullPath}");
+
+            MessageBox.Show(sb.ToString(), "S2 永続化実験結果");
         }
         catch (Exception ex)
         {
-            // エラーが出たら、それを見て理解する
             MessageBox.Show(
                 $"例外の型: {ex.GetType().FullName}\n\n" +
                 $"メッセージ: {ex.Message}\n\n" +
-                $"内部例外: {ex.InnerException?.Message ?? "(なし)"}",
+                $"内部例外: {ex.InnerException?.Message ?? "(なし)"}\n\n" +
+                $"スタックトレース:\n{ex.StackTrace}",
                 "エラーが発生しました");
         }
     }
