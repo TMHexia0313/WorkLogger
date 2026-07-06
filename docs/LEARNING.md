@@ -689,3 +689,154 @@ historyList.ItemsSource = samples;  // List<T> を流し込む
 - Stack Overflow (WPF color emoji): https://stackoverflow.com/questions/49721440/display-colored-emoji-instead-of-black-and-white
 
 ---
+
+---
+
+## 2026-07-06 (Day 6: 状態機械と UI の接続)
+
+### 学習ゴール
+
+MainWindow の UI 骨組みと TimeTracker を接続し、
+ボタン押下で実際に業務・作業を記録できる状態にする。
+状態遷移が Row 0 (状態表示) と Row 1 (ボタン) に動的に反映される仕組みを実装する。
+
+### 理解したこと
+
+#### Loaded イベントによる非同期初期化パターン
+
+**問題**: コンストラクタは async にできない。
+だが初期化には非同期処理 (`await LoadAsync()` 等) が必要。
+
+**解決**: Loaded イベントで初期化を実行する。
+
+```csharp
+public MainWindow()
+{
+    InitializeComponent();
+    Loaded += MainWindow_Loaded;
+}
+
+private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+{
+    try
+    {
+        _config = await configLoader.LoadAsync();
+        // ...
+    }
+    catch (Exception ex)
+    {
+        MessageBox.Show(...);
+    }
+}
+```
+
+**利点**:
+- Window の準備完了後に初期化 (UI 描画とタイミングが揃う)
+- `async void` OK (イベントハンドラ)
+- try-catch で初期化エラーをユーザーに提示可能
+
+#### Visibility プロパティ (WPF)
+
+WPF の `Visibility` には 3 値ある:
+
+| 値 | 表示 | スペース | 用途 |
+|---|---|---|---|
+| `Visible` | 表示 | 占有 | 普通の表示 |
+| `Hidden` | 非表示 | **占有する** | 透明な穴を空けたい時 |
+| `Collapsed` | 非表示 | **占有しない** | 完全に消したい時 (詰まる) |
+
+**HTML との対比**:
+- `Hidden` = CSS の `visibility: hidden;`
+- `Collapsed` = CSS の `display: none;`
+
+**今回の状態別 UI 切り替え**では `Collapsed` を使用。
+Idle (1行) / Ready (2行) / Recording (4行) で表示要素数が違うため、
+スペースを詰められる `Collapsed` が適切。
+
+#### x:Name によるコード側からのアクセス
+
+```xml
+<StackPanel x:Name="idleStatusGroup" Visibility="Visible">
+```
+
+コード側:
+```csharp
+idleStatusGroup.Visibility = Visibility.Collapsed;
+```
+
+**XAML と C# の連携の基本パターン**。
+Phase 2 で MVVM 化する際は Binding に置き換え予定。
+
+#### イベントハンドラの命名と async void
+
+```xml
+<Button Click="StartBusinessButton_Click" />
+```
+
+```csharp
+private async void StartBusinessButton_Click(object sender, RoutedEventArgs e)
+{
+    // ...
+}
+```
+
+**命名慣習**: `<x:Name>_<EventName>` の形式 (PascalCase)
+
+**`async void` が許されるケース**:
+- イベントハンドラのみ (シグネチャが決まってるため)
+- 例外を必ず try-catch で捕捉する
+- 他のメソッドから呼ばない
+
+#### 状態機械と UI の疎結合
+
+**設計上のポイント**: TimeTracker は UI を知らない。
+UI 側が状態変化後に `UpdateStateDisplay()` を明示的に呼ぶ。
+
+```csharp
+await _tracker.StartBusinessAsync();
+UpdateStateDisplay();  // ← UI 更新は呼び出し側の責務
+```
+
+**関心の分離**:
+- TimeTracker: 状態管理 + 永続化
+- MainWindow: UI の表示制御
+
+将来 MVVM 化する際は、TimeTracker のプロパティ変更通知 (`INotifyPropertyChanged`)
+で自動更新する形に置き換える予定。
+
+#### FirstOrDefault (LINQ)
+
+```csharp
+var firstProject = _projects.FirstOrDefault();
+var firstActivity = firstProject.Activities.FirstOrDefault() ?? "その他";
+```
+
+- 条件に合う最初の要素を取得 (または null)
+- `??` 演算子と組み合わせてフォールバック値を設定
+- PS7 の `Where-Object | Select-Object -First 1` に相当
+
+### 詰まったこと
+
+#### using ディレクティブの追加位置がわからなかった
+
+**症状**: `FirstOrDefault()` を使うために `System.Linq` の追加が必要と言われたが、
+どこに書けばいいか不明。
+
+**原因**: C# の using ディレクティブは**ファイルの先頭、namespace 宣言の前**に書く。
+既存の using 群にアルファベット順で追加する。
+
+**対処**: 既存の using 群に `using System.Linq;` を追加。
+
+**便利技**: Visual Studio では、赤い波線が出た型に対して **Ctrl + .** を押すと、
+必要な using を自動追加してくれる。
+
+**学び**: IDE の補助機能を使えば using 忘れは怖くない。
+自力で覚えるのは「アルファベット順」「namespace の前」の 2 点だけ。
+
+### 参考リンク
+
+- Microsoft Learn (WPF Routed Events): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/advanced/routed-events-overview
+- Microsoft Learn (Visibility Enum): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.visibility
+- Microsoft Learn (async void の是非): https://learn.microsoft.com/ja-jp/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming
+
+---
