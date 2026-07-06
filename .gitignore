@@ -1,0 +1,56 @@
+# ============================================
+# WorkLogger .gitignore
+# .NET / WPF / Visual Studio 用
+# ============================================
+
+# ビルド成果物
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Visual Studio 関連
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# Rider 関連（使わないけど念のため）
+.idea/
+
+# VS Code 関連
+.vscode/
+
+# ログ・一時ファイル
+*.log
+*.tmp
+*.bak
+*.swp
+
+# WorkLogger 実行時データ（開発中は除外）
+data/
+*.jsonl
+current.json
+current.json.tmp
+current.json.bak
+
+# ただし、テスト用サンプルデータは含める
+!samples/
+!samples/*.jsonl
+
+# OS 生成ファイル
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# NuGet
+*.nupkg
+packages/
+
+# ユーザー個別の設定
+config.json
+!config.template.json
