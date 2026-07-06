@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
+using System.Windows.Threading;
 using WorkLogger.Models;
 using WorkLogger.Services;
 
@@ -39,12 +40,23 @@ public partial class MainWindow : Window
     /// <summary>プロジェクトマスタ一覧 (作業開始ダイアログで使用予定)。</summary>
     private IReadOnlyList<ProjectMaster> _projects = Array.Empty<ProjectMaster>();
 
+
+    // ─── UI 更新用タイマー ───
+
+    /// <summary>
+    /// 経過時間の表示を 1 秒ごとに更新するタイマー。
+    /// Ready/Recording 状態でのみ動作する。
+    /// </summary>
+    private DispatcherTimer? _elapsedTimer;
+
+
     public MainWindow()
     {
         InitializeComponent();
 
         // Loaded イベントに初期化ハンドラを登録
         Loaded += MainWindow_Loaded;
+        Closed += MainWindow_Closed;
     }
 
     /// <summary>
@@ -72,8 +84,16 @@ public partial class MainWindow : Window
             // 4. 状態機械初期化
             _tracker = new TimeTracker(_storage);
 
+            // タイマー初期化 (Start/Stop は UpdateStateDisplay で制御)
+            _elapsedTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(1)
+            };
+            _elapsedTimer.Tick += ElapsedTimer_Tick;
+
+
             // 5. 履歴表示 (S6-6 で実データ版に置き換え予定)
-            LoadSampleHistory();
+            await LoadTodayHistoryAsync();
             UpdateStateDisplay();
 
             // 初期化成功のフィードバック (デバッグ用、後で削除)
@@ -94,42 +114,84 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 履歴リストにハードコードのサンプルデータを流し込む (S5 検証用の暫定コード)。
+    /// 今日の履歴を JSONL から読み込んで表示する。
     /// </summary>
     /// <remarks>
-    /// S6-6 で TimeTracker + JsonLinesStorage 連携に置き換え予定。
+    /// Loaded 時 + 作業終了時 + 業務終了時に呼ばれる (予測 1 の判断)。
+    /// Work エントリのみを表示対象とする (予測 3: BusinessStart は集計用)。
     /// </remarks>
-    private void LoadSampleHistory()
+    private async Task LoadTodayHistoryAsync()
     {
-        var samples = new List<HistoryDisplayItem>
+        if (_storage is null)
         {
-            new()
-            {
-                TimeRange = "09:00-10:30",
-                Duration = "(1.5h)",
-                Description = "ACLリセットツール開発",
-                ProjectAndActivity = "[社内業務] / [開発]"
-            },
-            new()
-            {
-                TimeRange = "10:30-11:00",
-                Duration = "(0.5h)",
-                Description = "朝会",
-                ProjectAndActivity = "[社内業務] / [会議]"
-            },
-            new()
-            {
-                TimeRange = "11:00-12:00",
-                Duration = "(1.0h)",
-                Description = "メール対応",
-                ProjectAndActivity = "[社内業務] / [メール対応]"
-            }
-        };
+            return;
+        }
 
-        historyList.ItemsSource = samples;
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var entries = await _storage.ReadByBusinessDateAsync(today);
+
+            // Work エントリのみを DisplayItem に変換
+            var displayItems = entries
+                .Where(e => e.Type == EntryType.Work && e.EndTime is not null)
+                .Select(e => new HistoryDisplayItem
+                {
+                    TimeRange = FormatTimeRange(e.StartTime, e.EndTime!.Value),
+                    Duration = FormatDuration(e.Duration),
+                    Description = e.Description ?? "(内容なし)",
+                    ProjectAndActivity = FormatProjectAndActivity(e.ProjectId, e.ActivityCategory)
+                })
+                .ToList();
+
+            historyList.ItemsSource = displayItems;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"履歴の読み込みに失敗しました。\n\n" +
+                $"種類: {ex.GetType().Name}\n" +
+                $"メッセージ: {ex.Message}",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
+
+    /// <summary>
+    /// 時刻範囲を "HH:mm-HH:mm" 形式で整形する。
+    /// </summary>
+    private static string FormatTimeRange(DateTimeOffset start, DateTimeOffset end)
+    {
+        return $"{start:HH:mm}-{end:HH:mm}";
+    }
+
+    /// <summary>
+    /// 経過時間を "(X.Xh)" 形式で整形する。
+    /// </summary>
+    private static string FormatDuration(TimeSpan? duration)
+    {
+        if (duration is null)
+        {
+            return "(不明)";
+        }
+        return $"({duration.Value.TotalHours:F1}h)";
+    }
+
+    /// <summary>
+    /// プロジェクトIDと作業分類を "[プロジェクト名] / [作業分類]" 形式で整形する。
+    /// </summary>
+    private string FormatProjectAndActivity(string? projectId, string? activityCategory)
+    {
+        var projectName = _projects
+            .FirstOrDefault(p => p.Id == projectId)?.DisplayName
+            ?? projectId ?? "(不明)";
+        return $"[{projectName}] / [{activityCategory ?? "(不明)"}]";
+    }
+
     /// <summary>
     /// TimeTracker の状態に応じて Row 0 (状態表示) と Row 1 (ボタン) を切り替える。
+    /// タイマーの Start/Stop も状態に応じて制御する。
     /// </summary>
     private void UpdateStateDisplay()
     {
@@ -168,6 +230,17 @@ public partial class MainWindow : Window
                 UpdateBusinessInfo(recordingBusinessInfoText);
                 UpdateWorkInfo();
                 break;
+        }
+
+        // ─── タイマー制御 (状態に応じて Start/Stop) ───
+        // 予測 1 で議論した「状態遷移の副作用としてタイマー制御」を UpdateStateDisplay に集約
+        if (_tracker.State == TrackerState.Idle)
+        {
+            _elapsedTimer?.Stop();
+        }
+        else
+        {
+            _elapsedTimer?.Start();
         }
     }
 
@@ -300,6 +373,7 @@ public partial class MainWindow : Window
         try
         {
             await _tracker.EndTaskAsync();
+            await LoadTodayHistoryAsync();
             UpdateStateDisplay();
         }
         catch (Exception ex)
@@ -330,6 +404,7 @@ public partial class MainWindow : Window
         try
         {
             await _tracker.EndBusinessAsync();
+            await LoadTodayHistoryAsync();
             UpdateStateDisplay();
         }
         catch (Exception ex)
@@ -342,6 +417,28 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+    }
+
+    /// <summary>
+    /// Window Closed 時のクリーンアップ。
+    /// </summary>
+    /// <remarks>
+    /// DispatcherTimer を停止しないと、Window 破棄後もタイマーが残りリークする。
+    /// </remarks>
+    private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        _elapsedTimer?.Stop();
+    }
+    /// <summary>
+    /// DispatcherTimer の Tick イベントハンドラ (1 秒ごとに実行)。
+    /// </summary>
+    /// <remarks>
+    /// UI スレッドで実行されるため、UI 要素の更新が安全に行える。
+    /// UpdateStateDisplay() を丸ごと呼ぶ実装 (予測 2/3 参照: 現在のスケールでは十分軽い)。
+    /// </remarks>
+    private void ElapsedTimer_Tick(object? sender, EventArgs e)
+    {
+        UpdateStateDisplay();
     }
 
 }
