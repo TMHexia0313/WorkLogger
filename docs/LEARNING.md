@@ -414,3 +414,166 @@ $"*entry.StartTime:HH:mm:ss}"
 - Microsoft Learn (St*ingBuilder): https://learn.microso*t.com/ja-jp/dotnet/api/system.text*stringbuilder
 
 ---
+---
+
+## 2026-07-06 (Day 4: 状態機械の実装)
+
+### 学習ゴール
+
+`Services/TimeTracker.cs` を実装し、業務・作業の状態遷移が正しく動作することを確認する。
+併せて「推測 → 実験」パターンでの学習を実践する。
+
+### 理解したこと
+
+#### 状態機械 (State Machine)
+
+- **状態**（アプリが取りうるモード）+ **イベント**（操作）+ **遷移**（状態変化）の 3 要素で構成
+- WorkLogger では 3 状態 (Idle / Ready / Recording) + 4 イベント (StartBusiness / StartTask / EndTask / EndBusiness)
+- 各遷移で副作用（永続化）が発生する
+
+**実務での例**:
+- Windows サービスの状態 (`Stopped` → `StartPending` → `Running`)
+- ジョブの状態 (`NotStarted` → `Running` → `Completed`)
+- VM の状態 (`PowerOff` → `Booting` → `Running`)
+
+#### `InvalidOperationException`
+
+**用途**: **オブジェクトの現在の状態が、そのメソッドの呼び出しに対して無効な場合** に投げる例外。
+
+```csharp
+if (State != TrackerState.Ready)
+{
+    throw new InvalidOperationException(
+        $"作業を開始できません。現在の状態: {State} (要求: Ready)");
+}
+```
+
+**他の例外との使い分け**:
+| 例外型 | 用途 |
+|---|---|
+| `ArgumentException` | 引数が不正 |
+| `ArgumentNullException` | 引数が null |
+| `InvalidOperationException` | **状態が不正** |
+| `NotSupportedException` | 操作自体がサポートされない |
+| `NotImplementedException` | まだ実装されてない |
+
+#### `{ get; private set; }` プロパティ
+
+- **外部から読み取り可、書き込みは自身のみ**
+- 状態を型で守る (外部から `tracker.State = ...` できない)
+- **状態変更は必ずメソッド経由**にする設計
+
+```csharp
+public TrackerState State { get; private set; } = TrackerState.Idle;
+```
+
+**プロパティ初期化子** (`= TrackerState.Idle`) は、コンストラクタでの代入と等価。
+
+#### `Task.CompletedTask`
+
+**用途**: **`async Task` メソッドで、実際には非同期処理をしていない場合**の戻り値。
+
+```csharp
+public Task StartBusinessAsync(CancellationToken cancellationToken = default)
+{
+    // ... 同期処理のみ ...
+    return Task.CompletedTask;
+}
+```
+
+**利点**:
+- インターフェース (`Task` 戻り値) を守る
+- 将来非同期化する時にシグネチャ変更不要
+- 呼び出し側は常に `await` できる
+
+#### `record` の `with` 式
+
+**用途**: **元のオブジェクトを変更せず、一部だけ変えた新しいオブジェクトを作る**。
+
+```csharp
+var completedEntry = CurrentWorkEntry! with { EndTime = now };
+```
+
+- record の不変性を保ちながら、部分変更ができる
+- PS7 の `.PSObject.Copy()` に相当するが、圧倒的にシンプル
+
+#### null 免除演算子 `!`
+
+**用途**: **開発者が「null ではない」と保証する場合**の警告抑制。
+
+```csharp
+var businessDate = CurrentBusinessEntry!.BusinessDate;
+```
+
+**使うべきタイミング**:
+- ✅ **前提条件チェック済み**の後（`State != Ready` 検証後など）
+- ❌ **闇雲に警告消したい**時（危険）
+
+**間違うと実行時に NullReferenceException**。**設計上の保証があるときだけ**使う。
+
+#### 依存性注入 (Dependency Injection)
+
+```csharp
+public TimeTracker(IStorageService storage, Func<DateTimeOffset>? clock = null)
+{
+    _storage = storage;
+    _clock = clock ?? (() => DateTimeOffset.Now);
+}
+```
+
+- **依存を外部から受け取る**設計
+- **具象クラスに依存しない**（`IStorageService` インターフェース経由）
+- **テスト時にモックを注入できる**
+- **クロック注入** (`Func<DateTimeOffset>`) でテスト時に時刻固定可能
+
+#### 連鎖遷移 (ADR-0021)
+
+**Recording 状態で `EndBusinessAsync` を呼んだ場合**:
+
+```csharp
+if (State == TrackerState.Recording)
+{
+    await EndTaskAsync(cancellationToken);  // 先に作業終了
+}
+// その後、業務終了処理
+```
+
+**Phase 1 は確認なしの連鎖遷移、Phase 2 で確認ダイアログ検討** (ADR-0021)。
+
+### 詰まったこと
+
+#### 予測 3 での混同: `CurrentBusinessEntry` vs `CurrentWorkEntry`
+
+**症状**: 「Recording 状態で EndBusinessAsync 後、CurrentWorkEntry は？」の予測で、
+結果は正解 (null) だったが、根拠として **`CurrentBusinessEntry = null`** が作用すると誤答。
+
+**原因**: **`EndTaskAsync` の連鎖実行**を追いきれていなかった。
+`EndBusinessAsync` 本体の `CurrentBusinessEntry = null` に目が行ったが、実際は
+先に呼ばれる `EndTaskAsync` 内の `CurrentWorkEntry = null` が該当。
+
+**対処**: メソッドが別メソッドを呼ぶ場合、**呼び出し先の副作用まで追う**必要がある。
+特に非同期メソッドの連鎖では、`await` の先で何が起きるかを意識する。
+
+**学び**: **名前が似たプロパティは混同しやすい**。コード読解時は「変数名を正確に区別」する意識が必要。
+
+### 「推測 → 実験」パターンの実践
+
+Day 4 から意識的に採用した学習パターン:
+
+1. コードの骨格を読む
+2. 「こう動くはず」と予測を投げる
+3. 実装 + 実行
+4. 予測と実際の答え合わせ
+
+**利点**:
+- 学習の定着が良い（受動的な写経より）
+- 予測のズレから深い理解が得られる
+- 「試したい欲」を満たしながら進める
+
+### 参考リンク
+
+- Microsoft Learn (InvalidOperationException): https://learn.microsoft.com/ja-jp/dotnet/api/system.invalidoperationexception
+- Microsoft Learn (record with 式): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/proposals/csharp-9.0/records#with-expressions
+- Microsoft Learn (null 免除演算子): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/operators/null-forgiving
+
+---
