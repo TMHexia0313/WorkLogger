@@ -1,0 +1,118 @@
+﻿using System.IO;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using WorkLogger.Models;
+
+namespace WorkLogger.Services;
+
+/// <summary>
+/// JSON ファイルによるプロジェクトマスタリポジトリ実装。
+/// </summary>
+/// <remarks>
+/// <para>
+/// Phase 1 では <c>{dataDirectory}/projects.json</c> から読み込む。
+/// ファイル未存在時はデフォルトマスタを自動生成する。
+/// </para>
+/// </remarks>
+public class ProjectRepository : IProjectRepository
+{
+    /// <summary>プロジェクトマスタファイルの完全パス。</summary>
+    private readonly string _filePath;
+
+    /// <summary>JSON シリアライザ設定。</summary>
+    private readonly JsonSerializerOptions _jsonOptions;
+
+    /// <summary>
+    /// <see cref="ProjectRepository"/> の新しいインスタンスを初期化する。
+    /// </summary>
+    /// <param name="dataDirectory">データディレクトリのパス。省略時は <c>./data</c>。</param>
+    public ProjectRepository(string? dataDirectory = null)
+    {
+        var baseDir = dataDirectory ?? "./data";
+        _filePath = Path.Combine(baseDir, "projects.json");
+
+        _jsonOptions = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProjectMaster>> LoadAllAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // ファイルがなければデフォルトを生成
+        if (!File.Exists(_filePath))
+        {
+            var defaults = CreateDefaultProjects();
+            await SaveAsync(defaults, cancellationToken);
+            return defaults;
+        }
+
+        // 読み込み
+        string json = await File.ReadAllTextAsync(_filePath, cancellationToken);
+        var wrapper = JsonSerializer.Deserialize<ProjectsFileWrapper>(json, _jsonOptions);
+
+        if (wrapper is null || wrapper.Projects is null)
+        {
+            throw new JsonException(
+                $"プロジェクトマスタファイルの内容が不正です: {_filePath}");
+        }
+
+        return wrapper.Projects;
+    }
+
+    /// <summary>
+    /// プロジェクトマスタリストをファイルに書き込む（内部利用）。
+    /// </summary>
+    private async Task SaveAsync(
+        IReadOnlyList<ProjectMaster> projects,
+        CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+
+        var wrapper = new ProjectsFileWrapper(Version: 1, Projects: projects);
+        string json = JsonSerializer.Serialize(wrapper, _jsonOptions);
+
+        await File.WriteAllTextAsync(
+            _filePath,
+            json,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// デフォルトのプロジェクトマスタを生成する（初回起動時のフォールバック）。
+    /// </summary>
+    private static IReadOnlyList<ProjectMaster> CreateDefaultProjects() =>
+        new List<ProjectMaster>
+        {
+            new(
+                Id: "internal",
+                DisplayName: "社内業務",
+                RedmineProjectId: null,
+                Activities: new[] { "メール対応", "資料作成", "後進育成", "研修", "その他" }
+            ),
+            new(
+                Id: "sample-project",
+                DisplayName: "サンプル案件（削除して構いません）",
+                RedmineProjectId: null,
+                Activities: new[] { "要件定義", "設計", "開発", "検証", "会議" }
+            )
+        };
+
+    /// <summary>
+    /// projects.json ファイルの外側構造を表す内部型。
+    /// </summary>
+    /// <remarks>
+    /// バージョン管理のため <c>version</c> フィールドを持つ。
+    /// 将来のスキーマ変更時に読み分けできるように設計 (ADR-0016)。
+    /// </remarks>
+    private record ProjectsFileWrapper(
+        int Version,
+        IReadOnlyList<ProjectMaster> Projects
+    );
+}
