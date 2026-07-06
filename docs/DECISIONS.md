@@ -39,6 +39,7 @@
 | [ADR-0019](#adr-0019-enum-は文語エスケープを行わない | Enum 文字列シリアライズ + 日本語非エスケープ | ✅ Accepted |
 | [ADR-0020](#adr-0020-jsonlcsv-変換ツールは発する | JSONL→CSV 変換ツールは別プロジェクト | ✅ Accepted |
 | [ADR-0021](#adr-0021-Recording 状態での業務終了イベント発生時の挙動 | Recording 状態での業務終了イベント発生時の挙動 | ✅ Accepted |
+| [ADR-0022](#adr-0022-Recording 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | ✅ Accepted |
 
 ---
 
@@ -1001,3 +1002,66 @@ Phase 2 以降で以下の判断が発生する可能性がある。判断時に
 - Redmine API クライアントライブラリの選定
 - SQLite 移行時のデータマイグレーション方式
 - WorkLogger.Core 分離のタイミングと構成
+
+## ADR-0022: 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行
+
+**Status**: Accepted  
+**Date**: 2026-07-06  
+**関連**: ADR-0015
+
+### Context
+
+Phase 1 の UI 実装 (S5) 中、状態表示・操作ボタンで絵文字 (💤, 🌅 等) を採用したが、
+WPF ではカラー絵文字がレンダリングされずモノクロ表示となる問題が発覚。
+
+WPF は DirectWrite の色付きフォント (COLR/CPAL 形式) を活用しない設計であり、
+これは 2014 年から現在まで変わらない既知の仕様。UWP/WinUI の
+`TextBox.IsColorFontEnabled` に相当する機能が WPF には存在しない。
+
+考えられる対策:
+- A: モノクロで割り切る (現状維持)
+- B: サードパーティ製 `Emoji.Wpf` NuGet パッケージ導入
+- C: Segoe MDL2 Assets 等の Windows 標準フォントアイコンで代替
+- D: Phase 2 で自前 PNG/SVG アイコンを Resources/ に配置
+
+### Decision
+
+**Phase 1 は A (モノクロで割り切る) で維持する。**
+
+**Phase 2 以降で D または C への移行を検討する。**
+
+#### Phase 1 で A を選ぶ理由
+
+- 個人ツールとして機能は損なわれない
+- NuGet 依存を最小化する方針 (保守性優先)
+- ADR-0015 「動く汚いコード」思想と整合
+- Phase 1 のゴールは「動く記録ツール」であり見た目の完成度は Phase 2 以降で対応
+
+#### Phase 2 での方針候補
+
+- **候補 1**: Segoe MDL2 Assets フォント (Windows 標準、依存ゼロ、モダンデザイン)
+- **候補 2**: 自前 PNG/SVG アイコンを Resources/ に配置 (完全制御可能)
+
+いずれも Phase 2 の UI ブラッシュアップフェーズで詳細検討する。
+
+### Consequences
+
+**Positive (Phase 1)**
+- 依存追加ゼロ、実装コスト最小
+- WPF の既知制約を正しく認識した上での意思決定
+
+**Negative (Phase 1)**
+- 見た目の華やかさが控えめ
+- ユーザー体験としてモダン感が劣る
+
+**Mitigation**
+- 個人ツールなので機能優先で許容
+- Phase 2 でアイコン戦略を刷新
+
+### Alternatives Considered
+
+| 候補 | 却下理由 (Phase 1 時点) |
+|---|---|
+| **B (Emoji.Wpf)** | サードパーティ依存追加、保守性リスク。Phase 1 スコープでは過剰 |
+| **C (Segoe MDL2 Assets)** | 良候補だが、Phase 2 の UI 全面ブラッシュアップと合わせて検討する方が効率的 |
+| **D (自前アイコン)** | 同上、Phase 2 で一括対応 |
