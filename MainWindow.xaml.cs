@@ -76,6 +76,9 @@ public partial class MainWindow : Window
                 $"[MainWindow] MainWindow_Loaded 呼び出し ({DateTimeOffset.Now:HH:mm:ss.fff})");
         Loaded -= MainWindow_Loaded;
 
+        // ★ S9-6: BusinessDayCalculator の動作確認 (次回セッションで削除予定)
+        TestBusinessDayCalculator();
+
         try
         {
             // 1. 設定読み込み
@@ -503,6 +506,64 @@ public partial class MainWindow : Window
         // ユーザーの選択に応じたリカバリ処理を実行
         await _recoveryService.ExecuteAsync(state, dialog.SelectedChoice);
 
+    }
+
+    /// <summary>
+    /// BusinessDayCalculator の動作確認 (S9-6a、動作確認後に削除予定)。
+    /// </summary>
+    /// <remarks>
+    /// 6 パターンをテストして "出力" ウィンドウに結果を表示する。
+    /// 全項目 ✓ ならロジック正常。
+    /// </remarks>
+    private void TestBusinessDayCalculator()
+    {
+        var testCases = new[]
+        {
+        (Now: new DateTimeOffset(2026, 7, 6,  9,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
+        (Now: new DateTimeOffset(2026, 7, 6, 23,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
+        (Now: new DateTimeOffset(2026, 7, 7,  0, 30, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
+        (Now: new DateTimeOffset(2026, 7, 7,  4, 59, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
+        (Now: new DateTimeOffset(2026, 7, 7,  5,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-07"),
+        (Now: new DateTimeOffset(2026, 7, 7,  9,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-07"),
+    };
+
+        System.Diagnostics.Debug.WriteLine("[BusinessDayCalculator] テスト開始");
+        int passCount = 0;
+        int failCount = 0;
+
+        foreach (var (now, cutoff, expected) in testCases)
+        {
+            var actual = Services.BusinessDayCalculator.CalcCurrentBusinessDate(now, cutoff);
+            var actualStr = actual.ToString("yyyy-MM-dd");
+            var isPass = actualStr == expected;
+            var mark = isPass ? "✓" : "✗";
+
+            if (isPass) passCount++;
+            else failCount++;
+
+            System.Diagnostics.Debug.WriteLine(
+                $"[BusinessDayCalculator] {mark} Now={now:yyyy-MM-dd HH:mm}, Cutoff={cutoff}h → {actualStr} (期待: {expected})");
+        }
+
+        System.Diagnostics.Debug.WriteLine(
+            $"[BusinessDayCalculator] テスト完了: 成功 {passCount} / 失敗 {failCount}");
+
+        // 深夜跨ぎ判定のテスト
+        System.Diagnostics.Debug.WriteLine("[BusinessDayCalculator] 深夜跨ぎ判定テスト");
+        var crossoverCases = new[]
+        {
+        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 6, 23,  0, 0, TimeSpan.FromHours(9)), Expected: false, Comment: "同日、跨ぎなし"),
+        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 7,  3,  0, 0, TimeSpan.FromHours(9)), Expected: false, Comment: "深夜 (cutoff 前)、跨ぎなし"),
+        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 7,  9,  0, 0, TimeSpan.FromHours(9)), Expected: true,  Comment: "翌朝、跨ぎ発生"),
+    };
+
+        foreach (var (previous, now, expected, comment) in crossoverCases)
+        {
+            var actual = Services.BusinessDayCalculator.IsBusinessDayCrossover(previous, now, 5);
+            var mark = actual == expected ? "✓" : "✗";
+            System.Diagnostics.Debug.WriteLine(
+                $"[BusinessDayCalculator] {mark} Previous={previous}, Now={now:yyyy-MM-dd HH:mm} → Crossover={actual} ({comment})");
+        }
     }
 
 }
