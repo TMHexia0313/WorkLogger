@@ -76,9 +76,6 @@ public partial class MainWindow : Window
                 $"[MainWindow] MainWindow_Loaded 呼び出し ({DateTimeOffset.Now:HH:mm:ss.fff})");
         Loaded -= MainWindow_Loaded;
 
-        // ★ S9-6: BusinessDayCalculator の動作確認 (次回セッションで削除予定)
-        TestBusinessDayCalculator();
-
         try
         {
             // 1. 設定読み込み
@@ -111,6 +108,8 @@ public partial class MainWindow : Window
             await CheckAndHandleRecoveryAsync();
 
 
+            // ★ 新規: 深夜跨ぎチェック (Restore された場合のみ)
+            await CheckAndHandleBusinessDayCrossoverAsync();
 
             // 5. 履歴表示 (S6-6 で実データ版に置き換え予定)
             await LoadTodayHistoryAsync();
@@ -505,65 +504,70 @@ public partial class MainWindow : Window
 
         // ユーザーの選択に応じたリカバリ処理を実行
         await _recoveryService.ExecuteAsync(state, dialog.SelectedChoice);
-
     }
 
     /// <summary>
-    /// BusinessDayCalculator の動作確認 (S9-6a、動作確認後に削除予定)。
+    /// 業務日跨ぎを検出し、BusinessDayDialog を表示して処理する。
     /// </summary>
     /// <remarks>
-    /// 6 パターンをテストして "出力" ウィンドウに結果を表示する。
-    /// 全項目 ✓ ならロジック正常。
+    /// <para>
+    /// このメソッドは <see cref="CheckAndHandleRecoveryAsync"/> の後に呼ばれる想定。
+    /// リカバリで Restore が選択された場合のみ TimeTracker が Ready/Recording 状態になっており、
+    /// その状態で業務日跨ぎが発生していれば BusinessDayDialog を表示する。
+    /// </para>
     /// </remarks>
-    private void TestBusinessDayCalculator()
+    private async Task CheckAndHandleBusinessDayCrossoverAsync()
     {
-        var testCases = new[]
+        if (_currentEntryStorage is null || _recoveryService is null || _config is null || _tracker is null)
         {
-        (Now: new DateTimeOffset(2026, 7, 6,  9,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
-        (Now: new DateTimeOffset(2026, 7, 6, 23,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
-        (Now: new DateTimeOffset(2026, 7, 7,  0, 30, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
-        (Now: new DateTimeOffset(2026, 7, 7,  4, 59, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-06"),
-        (Now: new DateTimeOffset(2026, 7, 7,  5,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-07"),
-        (Now: new DateTimeOffset(2026, 7, 7,  9,  0, 0, TimeSpan.FromHours(9)), Cutoff: 5, Expected: "2026-07-07"),
-    };
-
-        System.Diagnostics.Debug.WriteLine("[BusinessDayCalculator] テスト開始");
-        int passCount = 0;
-        int failCount = 0;
-
-        foreach (var (now, cutoff, expected) in testCases)
-        {
-            var actual = Services.BusinessDayCalculator.CalcCurrentBusinessDate(now, cutoff);
-            var actualStr = actual.ToString("yyyy-MM-dd");
-            var isPass = actualStr == expected;
-            var mark = isPass ? "✓" : "✗";
-
-            if (isPass) passCount++;
-            else failCount++;
-
-            System.Diagnostics.Debug.WriteLine(
-                $"[BusinessDayCalculator] {mark} Now={now:yyyy-MM-dd HH:mm}, Cutoff={cutoff}h → {actualStr} (期待: {expected})");
+            return;
         }
+
+        // TimeTracker が Idle なら判定不要 (リカバリで業務終了扱いになった or 未終了エントリなし)
+        if (_tracker.State == TrackerState.Idle)
+        {
+            return;
+        }
+
+        // current.json を再読み込み (Restore で削除されてないはず)
+        var state = await _currentEntryStorage.LoadAsync();
+        if (state is null || state.BusinessEntry is null)
+        {
+            return;
+        }
+
+        // 深夜跨ぎ判定
+        if (!_recoveryService.IsBusinessDayCrossover(state, _config.BusinessDayCutoffHour))
+        {
+            return;  // 跨ぎなし、通常起動
+        }
+
+        // 業務日跨ぎ発生、BusinessDayDialog 表示
+        var currentBusinessDate = BusinessDayCalculator.CalcCurrentBusinessDate(
+            DateTimeOffset.Now,
+            _config.BusinessDayCutoffHour);
+
+        var dialog = new BusinessDayDialog(
+            previousBusinessEntry: state.BusinessEntry,
+            savedAt: state.SavedAt,
+            currentBusinessDate: currentBusinessDate)
+        {
+            Owner = this
+        };
+
+        var result = dialog.ShowDialog();
+        if (result != true)
+        {
+            // × ブロック済みなので通常ここには来ない
+            System.Diagnostics.Debug.WriteLine(
+                "[MainWindow] BusinessDayDialog が想定外に閉じられました");
+            return;
+        }
+
+        // 選択された処理を実行
+        await _recoveryService.HandleBusinessDayCrossoverAsync(state, dialog.SelectedChoice);
 
         System.Diagnostics.Debug.WriteLine(
-            $"[BusinessDayCalculator] テスト完了: 成功 {passCount} / 失敗 {failCount}");
-
-        // 深夜跨ぎ判定のテスト
-        System.Diagnostics.Debug.WriteLine("[BusinessDayCalculator] 深夜跨ぎ判定テスト");
-        var crossoverCases = new[]
-        {
-        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 6, 23,  0, 0, TimeSpan.FromHours(9)), Expected: false, Comment: "同日、跨ぎなし"),
-        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 7,  3,  0, 0, TimeSpan.FromHours(9)), Expected: false, Comment: "深夜 (cutoff 前)、跨ぎなし"),
-        (Previous: new DateOnly(2026, 7, 6), Now: new DateTimeOffset(2026, 7, 7,  9,  0, 0, TimeSpan.FromHours(9)), Expected: true,  Comment: "翌朝、跨ぎ発生"),
-    };
-
-        foreach (var (previous, now, expected, comment) in crossoverCases)
-        {
-            var actual = Services.BusinessDayCalculator.IsBusinessDayCrossover(previous, now, 5);
-            var mark = actual == expected ? "✓" : "✗";
-            System.Diagnostics.Debug.WriteLine(
-                $"[BusinessDayCalculator] {mark} Previous={previous}, Now={now:yyyy-MM-dd HH:mm} → Crossover={actual} ({comment})");
-        }
+            $"[MainWindow] 業務日跨ぎ処理: {dialog.SelectedChoice}");
     }
-
 }

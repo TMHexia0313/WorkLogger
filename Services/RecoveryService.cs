@@ -92,4 +92,66 @@ public class RecoveryService
         // current.json を削除
         await _currentEntryStorage.ClearAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// 深夜跨ぎが発生しているか判定する。
+    /// </summary>
+    public bool IsBusinessDayCrossover(CurrentEntryState state, int cutoffHour)
+    {
+        if (state.BusinessEntry is null) return false;
+        return BusinessDayCalculator.IsBusinessDayCrossover(
+            state.BusinessEntry.BusinessDate,
+            _clock(),
+            cutoffHour);
+    }
+
+    /// <summary>
+    /// 業務日跨ぎの処理を実行する。
+    /// </summary>
+    public async Task HandleBusinessDayCrossoverAsync(
+        CurrentEntryState state,
+        BusinessDayChoice choice,
+        CancellationToken cancellationToken = default)
+    {
+        // 選択肢に応じた EndTime を計算
+        DateTimeOffset? endTime = choice switch
+        {
+            BusinessDayChoice.EndYesterdayAt2359 =>
+                new DateTimeOffset(
+                    state.BusinessEntry!.BusinessDate.ToDateTime(new TimeOnly(23, 59)),
+                    state.BusinessEntry.StartTime.Offset),
+            BusinessDayChoice.EndYesterdayAt2200 =>
+                new DateTimeOffset(
+                    state.BusinessEntry!.BusinessDate.ToDateTime(new TimeOnly(22, 0)),
+                    state.BusinessEntry.StartTime.Offset),
+            BusinessDayChoice.ContinueAsYesterday => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(choice))
+        };
+
+        if (endTime is null)
+        {
+            // ContinueAsYesterday: 何もしない (Ready/Recording のまま)
+            return;
+        }
+
+        // 前日の業務を指定時刻で終了扱い
+        if (state.WorkEntry is not null)
+        {
+            var completedWork = state.WorkEntry with { EndTime = endTime };
+            await _storage.AppendAsync(completedWork, cancellationToken);
+        }
+
+        var completedBusiness = state.BusinessEntry! with { EndTime = endTime };
+        await _storage.AppendAsync(completedBusiness, cancellationToken);
+
+        // TimeTracker を Idle に戻す
+        //_tracker.RestoreState(null, null);
+
+        // TimeTracker を Idle に戻す
+        _tracker.ForceReset();
+
+
+        // current.json 削除
+        await _currentEntryStorage.ClearAsync(cancellationToken);
+    }
 }

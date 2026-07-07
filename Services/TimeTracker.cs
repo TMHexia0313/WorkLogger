@@ -256,6 +256,24 @@ public class TimeTracker
             State = TrackerState.Recording;  // 業務中、作業中
         }
     }
+    /// <summary>
+    /// TimeTracker の状態を強制的に Idle に戻す。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 業務日跨ぎ処理で "前日の業務を確定させて Idle に戻す" 用途で使用。
+    /// 状態遷移メソッド (StartBusinessAsync 等) と異なり、状態チェックなし。
+    /// </para>
+    /// <para>
+    /// current.json の削除は呼び出し側で行うこと (このメソッドは状態変更のみ)。
+    /// </para>
+    /// </remarks>
+    public void ForceReset()
+    {
+        CurrentBusinessEntry = null;
+        CurrentWorkEntry = null;
+        State = TrackerState.Idle;
+    }
 
     /// <summary>
     /// 現在の状態を current.json に保存する（内部ヘルパー）。
