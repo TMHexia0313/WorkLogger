@@ -2612,3 +2612,122 @@ private static string FormatBusinessInfo(CurrentEntryState state)
 - Microsoft Learn (Window.Closing): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.window.closing
 
 ---
+
+## 2026-07-07 (Day 17: Phase 2.3-5 - BusinessDayDialog MVVM リファクタ)
+
+### 学習ゴール
+
+Phase 2.3 のリファクタ第 3 弾として、3 択の BusinessDayDialog を MVVM 化する。
+RecoveryDialog で確立したパターンを応用し、"サクッと" 完了する。
+
+### 理解したこと
+
+#### RecoveryDialog パターンの再応用
+
+**Phase 2.3-5 は 3 回目の MVVM リファクタ**:
+- 2.3-3: TaskStartDialog (新概念多め、感動あり)
+- 2.3-4: RecoveryDialog (パターン応用 + Func<bool> 追加学習)
+- 2.3-5: BusinessDayDialog (パターンの完全応用、新概念ゼロ)
+
+**リファクタの "3 回目" は圧倒的に速い**:
+- ViewModel の骨格作成: 20 分
+- XAML の Binding 化: 15 分
+- xaml.cs の最小化: 10 分
+- MainWindow の呼び出し更新: 15 分
+
+**合計 1 時間強、"サクッと" の実現**。
+
+#### RecoveryViewModel との差分
+
+**削減された要素**:
+- Func<bool> の ConfirmDiscardRequested イベント (破棄選択がない)
+- View 側の HandleConfirmDiscardRequested (10 行削減)
+- ViewModel の Confirm() メソッド内の破棄確認 (5 行 → 1 行)
+
+**共通する要素 (パターン)**:
+- [ObservableObject] + [ObservableProperty] + [RelayCommand]
+- [NotifyPropertyChangedFor(nameof(SelectedChoice))] で計算プロパティ連動
+- Action<bool> の RequestClose イベント
+- Window.Closing で × ボタン block (View 固有の関心)
+
+#### 状態情報の設計判断
+
+**現状の XAML に合わせて 4 プロパティに**:
+```csharp
+public string PreviousBusinessDateText { get; }
+public string BusinessStartText { get; }
+public string SavedAtText { get; }
+public string CurrentBusinessDateText { get; }
+```
+
+**RecoveryViewModel (3 プロパティ) との違い**:
+- BusinessDayDialog は業務日情報が中心 (前回/現在の業務日を対比表示)
+- ユーザーに「業務日が変わった」を強く印象付ける UI 設計 (Phase 1 の S9-6 判断)
+
+**MainWindow 側で 4 つの Format ヘルパーメソッド**:
+```csharp
+FormatPreviousBusinessDate(WorkEntry?)
+FormatBusinessStart(WorkEntry?)
+FormatBusinessDaySavedAt(DateTimeOffset)
+FormatCurrentBusinessDate(DateOnly)
+```
+
+**FormatSavedAt との名前衝突を回避**するため BusinessDay 付きの名前に。
+Phase 3 以降で "汎用化" 検討可能。
+
+#### Hexia の "offset で誤魔化す" 記憶が活きた
+
+**Phase 1 (S9-6) の実装時の思い出**:
+- 業務日跨ぎテストは「実際に日をまたがないとあかん」
+- そこで config.json の BusinessDayCutoffHour を弄って擬似化
+
+**Phase 2.3-5 の動作確認でも同じ方法**:
+- BusinessDayCutoffHour: 5 → 23 に変更
+- 現在時刻 18:XX が Cutoff (23) より前 → 前日扱い
+- 前回 BusinessDate (今日) と 現在 BusinessDate (昨日) が異なる → 跨ぎ検出
+
+**設計時の "テスト容易性への配慮" が Phase 2.3 でも活きる**:
+- BusinessDayCalculator を static + 純粋関数にした恩恵
+- config で挙動を切り替えられる設計
+
+### 型を見る姿勢の 3 回目
+
+**Phase 2.3 全体で "推測 → 確認 → 実装" のリズムが確立**:
+
+- Phase 2.3-3: TaskStartViewModel のプロパティ名を確認
+- Phase 2.3-4: CurrentEntryState.BusinessEntry を確認 (推測 BusinessStart は誤り)
+- Phase 2.3-5: BusinessDayDialog の引数名 previousBusinessEntry を確認
+
+**「推測しない、実装を見る」**が Phase 2.3 の教訓。
+Phase 6-7 の Redmine API 連携時にも "レスポンス構造を確認する" 姿勢が活きる。
+
+### 動作確認結果
+
+**全 10 チェック項目達成**:
+- 状態情報の Binding 表示 (4 項目)
+- デフォルト選択 (1)
+- RadioButton の切り替え動作
+- **★× ボタン block、警告 MessageBox**
+- **★Alt+F4 block**
+- 3 択すべての正常動作 (JSONL への反映)
+
+**Phase 1 (S9-6) の判断強制 UI を MVVM 化しても完全再現**。
+
+### Phase 2.3 の折り返し進捗
+
+- ✅ 2.3-1: 座学 + 計画
+- ✅ 2.3-2: NuGet 導入
+- ✅ 2.3-3: TaskStartDialog
+- ✅ 2.3-4: RecoveryDialog
+- ✅ 2.3-5: BusinessDayDialog ← 今回
+- ⬜ 2.3-6: SummaryWindow (DataGrid の Binding が新概念)
+- ⬜ 2.3-7: MainWindow (集大成)
+- ⬜ 2.3-8: HistoryDisplayItem 廃止 + IValueConverter
+
+**5/8 段階完了、Phase 2.3 の後半戦へ**。
+
+### 参考リンク
+
+- なし (Phase 2.3-4 のパターン応用のため)
+ 
+---
