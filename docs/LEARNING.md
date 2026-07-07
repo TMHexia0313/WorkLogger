@@ -1314,3 +1314,155 @@ NullReferenceException を投げる。
 - Microsoft Learn (RadioButton): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.radiobutton
 
 ---
+---
+
+## 2026-07-06 (Day 9: 深夜跨ぎ検出と BusinessDayDialog)
+
+### 学習ゴール
+
+深夜跨ぎ (前日の業務を終了せずに新業務日を迎えた) 状態を検出し、
+BusinessDayDialog で 3 択の処理を提示できるようにする。
+
+### 理解したこと
+
+#### 業務日 (BusinessDate) と cutoffHour の関係
+
+**業務日の切り替わり判定**:
+```csharp
+if (now.Hour < cutoffHour)
+{
+    return DateOnly.FromDateTime(now.DateTime.AddDays(-1));  // 前日扱い
+}
+return DateOnly.FromDateTime(now.DateTime);
+```
+
+**例 (cutoffHour = 5)**:
+| 現在時刻 | 業務日 |
+|---|---|
+| 09:00 | 今日 |
+| 23:00 | 今日 |
+| 翌 03:00 | **前日** (cutoff 前、徹夜想定) |
+| 翌 05:00 | **翌日** (cutoff 到達、新業務日) |
+
+**境界条件の実装**: `<` (未満) が正解、`<=` にすると 5:00 が前日扱いになりバグ。
+
+#### static class と純粋関数
+
+`BusinessDayCalculator` は **static class + 純粋関数** で実装:
+
+```csharp
+public static class BusinessDayCalculator
+{
+    public static DateOnly CalcCurrentBusinessDate(DateTimeOffset now, int cutoffHour)
+    {
+        // 引数のみで結果が決まる
+    }
+}
+```
+
+**特徴**:
+- インスタンス化不要 (`new` しない)
+- 状態を持たない
+- 同じ引数なら常に同じ結果 (副作用なし)
+- テスト容易 (時刻を引数で渡す)
+
+**S4 の TimeTracker (状態を持つクラス)** と対照的な設計。
+
+#### switch 式 (Expression)
+
+C# 8 以降の switch 式:
+
+```csharp
+DateTimeOffset? endTime = choice switch
+{
+    BusinessDayChoice.EndYesterdayAt2359 => 前日23:59,
+    BusinessDayChoice.EndYesterdayAt2200 => 前日22:00,
+    BusinessDayChoice.ContinueAsYesterday => null,
+    _ => throw new ArgumentOutOfRangeException(nameof(choice))
+};
+```
+
+**switch 文 (statement) との違い**:
+- 式なので**値を返せる** (代入に使える)
+- 各ケースが 1 行で簡潔
+- `_ =>` で "それ以外" を明示 (網羅性チェック)
+- enum の全ケース網羅漏れをコンパイラが警告
+
+#### DateOnly と TimeOnly の合成
+
+```csharp
+state.BusinessEntry.BusinessDate.ToDateTime(new TimeOnly(23, 59))
+```
+
+**`DateOnly.ToDateTime(TimeOnly)`**:
+- 日付 + 時刻 → DateTime に合成
+- 意図が型で表現される (Day 3 の DateOnly の思想を継承)
+
+**タイムゾーンの継承**:
+```csharp
+new DateTimeOffset(
+    state.BusinessEntry.BusinessDate.ToDateTime(new TimeOnly(23, 59)),
+    state.BusinessEntry.StartTime.Offset)  // ← タイムゾーン継承
+```
+
+業務開始時のタイムゾーンを継承 = サマータイム地域や海外拠点対応。
+
+### 詰まったこと
+
+#### バグ: RestoreState の Idle 制約が業務日跨ぎ処理を阻害
+
+**症状**: シナリオ (1) EndYesterdayAt2359 で
+`InvalidOperationException: 復元は Idle 状態でのみ実行できます。現在の状態: Recording`
+
+**原因**:
+1. S9-5b で `RestoreState` に "Idle 限定" の防御チェックを追加
+2. リカバリで Restore → TimeTracker が Recording に
+3. BusinessDayDialog で EndYesterdayAt2359 選択 → `RestoreState(null, null)` を Recording から呼ぶ
+4. Idle 制約に引っかかって例外
+
+**設計時の想定**: `RestoreState` は起動時リカバリの 1 回だけ
+**実装で発見**: 業務日跨ぎ処理でも状態リセットが必要
+
+#### 解決: 選択肢 C（ForceReset メソッド追加）
+
+**4 つの選択肢を検討**:
+- A. `RestoreState` の Idle チェック削除 → 意図せぬ呼び出しを防げなくなる
+- B. `RestoreState` に `force` フラグ追加 → 呼び出し側が明示的に指定
+- C. **`ForceReset` メソッドを新設** → 用途分離、意図明示
+- D. `RecoveryService` 側で状態を Idle に戻してから呼ぶ → 責務違反
+
+**選択肢 C を採用**:
+```csharp
+public void ForceReset()
+{
+    CurrentBusinessEntry = null;
+    CurrentWorkEntry = null;
+    State = TrackerState.Idle;
+}
+```
+
+**理由**:
+- `RestoreState` の元の防御チェックを維持 (起動時リカバリの意図が守られる)
+- `ForceReset` で "強制的にリセット" の用途が名前で明示
+- 既存のコードを変えずに拡張 (**Open-Closed 原則**の実践)
+
+### 「Open-Closed 原則」の実践
+
+**Open for extension, closed for modification**:
+- 拡張には開かれている (新メソッド追加 OK)
+- 修正には閉じられている (既存メソッドは変えない)
+
+**メリット**:
+- リグレッションリスクなし
+- 元のメソッドの意図を保持
+- 将来の拡張も安全
+
+**Phase 2 で MVVM リファクタする時にも同じ思想が活きる**。
+
+### 参考リンク
+
+- Microsoft Learn (switch 式): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/operators/switch-expression
+- Microsoft Learn (DateOnly): https://learn.microsoft.com/ja-jp/dotnet/api/system.dateonly
+- Microsoft Learn (静的クラス): https://learn.microsoft.com/ja-jp/dotnet/csharp/programming-guide/classes-and-structs/static-classes-and-static-class-members
+
+---
