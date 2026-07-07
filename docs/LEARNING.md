@@ -2423,3 +2423,192 @@ public string? OutputRedmineIssueId =>
 - RelayCommand: https://learn.microsoft.com/ja-jp/dotnet/communitytoolkit/mvvm/generators/relaycommand
 
 ---
+
+## 2026-07-07 (Day 16: Phase 2.3-4 - RecoveryDialog MVVM リファクタ)
+
+### 学習ゴール
+
+Phase 2.3 のリファクタ第 2 弾として、4 択の RadioButton を持つ
+RecoveryDialog を MVVM 化する。TaskStartDialog で掴んだパターンを応用し、
+「判断強制 UI」の思想 (× ボタン block、キャンセルなし、2 段階確認) を継続する。
+
+### 理解したこと
+
+#### RadioButton の Binding パターン (個別 bool プロパティ)
+
+**個別 bool プロパティによる Binding**:
+```xml
+<RadioButton GroupName="RecoveryChoice"
+             IsChecked="{Binding IsEndAtSavedTimeChecked}" />
+<RadioButton GroupName="RecoveryChoice"
+             IsChecked="{Binding IsEndAtNowChecked}" />
+```
+
+```csharp
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(SelectedChoice))]
+private bool _isEndAtSavedTimeChecked = true;   // デフォルト選択
+```
+
+**メリット**:
+- シンプル (IValueConverter 不要)
+- 各プロパティの初期値でデフォルト選択を表現
+- `[NotifyPropertyChangedFor]` で計算プロパティに変更通知
+
+**上級パターン (今回は不採用)**:
+- Enum + IValueConverter で 1 プロパティに集約
+- Phase 2.3-8 で IValueConverter を扱う時に検討可能
+
+#### 計算プロパティで状態を導出
+
+```csharp
+public RecoveryChoice SelectedChoice =>
+    IsEndAtNowChecked ? RecoveryChoice.EndAtNow :
+    IsRestoreChecked ? RecoveryChoice.Restore :
+    IsDiscardChecked ? RecoveryChoice.Discard :
+    RecoveryChoice.EndAtSavedTime;
+```
+
+**設計思想**:
+- **RadioButton の状態が真実の源**、`SelectedChoice` は導出値
+- **状態が乖離しない保証** (常に整合的)
+- **Confirm() メソッドが状態を書かない** (計算だけ)
+
+**`[NotifyPropertyChangedFor(nameof(SelectedChoice))]` の効果**:
+- 各 `IsXxxChecked` 変更時に `SelectedChoice` の変更通知
+- XAML の `{Binding SelectedChoice}` (今回未使用) や呼び出し元で自動更新
+
+#### Func<bool> イベントによる View への依頼
+
+**`Action<bool>` (通知のみ)** と **`Func<bool>` (戻り値あり)** の使い分け:
+
+```csharp
+// 通知のみ (戻り値なし)
+public event Action<bool>? RequestClose;
+
+// 依頼 (View から結果を受け取る)
+public event Func<bool>? ConfirmDiscardRequested;
+```
+
+**使用例**:
+```csharp
+// ViewModel の側
+if (SelectedChoice == RecoveryChoice.Discard)
+{
+    var confirmed = ConfirmDiscardRequested?.Invoke() ?? false;
+    if (!confirmed) return;
+}
+
+// View 側の実装
+viewModel.ConfirmDiscardRequested += () =>
+{
+    var result = MessageBox.Show(...);
+    return result == MessageBoxResult.Yes;
+};
+```
+
+**MVVM の疎結合の真骨頂**:
+- ViewModel は MessageBox を知らない、WPF も知らない
+- View が「MessageBox の実行」という View 固有の関心を担当
+- テスト時は ViewModel を単体テスト可能 (ConfirmDiscardRequested にモック関数を渡す)
+
+**Phase 6-7 の Redmine 連携でも同じパターン**:
+- 「送信確認を表示して」を View に依頼
+- 「API エラーを表示して」を View に依頼
+
+#### × ボタン block の View 固有ロジック
+
+```csharp
+private bool _closedByOk;
+
+private void HandleRequestClose(bool dialogResult)
+{
+    _closedByOk = dialogResult;
+    DialogResult = dialogResult;
+    Close();
+}
+
+private void Window_Closing(object? sender, CancelEventArgs e)
+{
+    if (!_closedByOk)
+    {
+        e.Cancel = true;  // × ボタンでの閉じるをキャンセル
+        MessageBox.Show(...);
+    }
+}
+```
+
+**設計判断**:
+- **Window.Closing は View 固有の関心**、ViewModel に持たせない
+- **MVVM 純粋主義より "動く汚いコード" 戦略** (ADR-0015)
+- **判断強制 UI の思想は Phase 1 (S9-5) を継承**
+
+#### Model → ViewModel の変換責任
+
+**MainWindow 側で文字列生成**:
+```csharp
+private static string FormatBusinessInfo(CurrentEntryState state)
+{
+    if (state.BusinessEntry is null) return "業務: (なし)";
+    return $"業務: {state.BusinessEntry.StartTime:yyyy-MM-dd HH:mm} 開始";
+}
+```
+
+**なぜ ViewModel の中で行わない?**:
+- **CurrentEntryState は Model 層**
+- **ViewModel は表示に必要な文字列だけ受け取る** (生の Model を知らない)
+- **MainWindow が Model → ViewModel の変換を担当**
+
+**Phase 6-7 の Redmine 連携**:
+- Redmine API のレスポンス → ViewModel 用の文字列変換
+- 同じパターンが活きる
+
+#### 型の推測ミスと "型を見る" 姿勢
+
+**私 (Copilot) の推測ミス**:
+- `state.BusinessStart` と書いたが、実際は `state.BusinessEntry`
+- `state.CurrentWork` と書いたが、実際は `state.WorkEntry`
+
+**教訓**:
+- **型を確認せずに推測で書くとハマる** (S9-3 の NullReferenceException と同じジャンル)
+- **Hexia が Get-Content で中身確認してくれて事なきを得た**
+- **「型を見る」姿勢**、Phase 2.3 でも継続
+
+**Phase 6-7 の Redmine API 連携時**:
+- API のレスポンス構造を "推測せず確認する" 姿勢が活きる
+
+### 動作確認結果
+
+**全 13 チェック項目達成**:
+- 状態情報の Binding 表示 ✅
+- デフォルト選択 (1) ✅
+- RadioButton の切り替え動作 ✅
+- **★× ボタン block、警告 MessageBox** ✅
+- **★(4) 破棄選択で確認 MessageBox** ✅
+- **★破棄確認「いいえ」でダイアログ残る** ✅
+- **★破棄確認「はい」で破棄実行** ✅
+
+**Phase 1 の判断強制 UI + 破棄確認 UX を MVVM 化しても完全再現**。
+
+### View のコード削減
+
+**Before (Phase 1)**: RecoveryDialog.xaml.cs 100 行超  
+**After (Phase 2.3-4)**: 約 40 行
+
+**削減されたもの**:
+- 4 つの RadioButton の `IsChecked` 判定 (計算プロパティで自動化)
+- 状態情報の TextBlock 手動セット (Binding で自動)
+- 破棄確認の MessageBox 呼び出し (ViewModel からのイベント経由)
+
+**残ったもの (View 固有の関心)**:
+- DataContext 設定
+- RequestClose 購読
+- ConfirmDiscardRequested 購読
+- Window.Closing の × ボタン block
+
+### 参考リンク
+
+- Microsoft Learn (RadioButton Binding): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/radiobutton
+- Microsoft Learn (Window.Closing): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.window.closing
+
+---
