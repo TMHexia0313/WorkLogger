@@ -1722,3 +1722,128 @@ private void DescriptionTextBox_TextChanged(...)
 - Microsoft Learn (Button.Content): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.button
 
 ---
+---
+
+## 2026-07-07 (Day 12: Phase 2.2 段階 1 - 集計ロジック実装)
+
+### 学習ゴール
+
+Phase 2.2 の段階 1 として、JSONL からの稼働時間集計ロジックを実装する。
+プロジェクト別・作業分類別のネスト集計、業務時間と作業時間の分離を実現する。
+
+### 理解したこと
+
+#### 集計結果の Model 設計
+
+**階層構造で表現**:
+```
+SummaryResult
+├─ ProjectSummary[]
+│   └─ ActivitySummary[]
+```
+
+**設計ポイント**:
+- record 型でイミュータブル
+- 内部は分 (double)、外部プロパティで時間 (計算プロパティ)
+- SkippedEntryCount で不正データを追跡
+
+#### LINQ の GroupBy（ネスト集計）
+
+**プロジェクト別 → 作業分類別のネスト集計**:
+```csharp
+var projectGroups = validEntries
+    .GroupBy(e => e.ProjectId ?? "(未設定)")
+    .Select(pg =>
+    {
+        var activitySummaries = pg
+            .GroupBy(e => e.ActivityCategory ?? "(未設定)")  // ネスト GroupBy
+            .Select(ag => new ActivitySummary(...))
+            .ToList();
+        // ...
+    })
+    .OrderByDescending(p => p.TotalMinutes)
+    .ToList();
+```
+
+**PS7 対比**: `Group-Object` の 2 段階適用と同じ発想。
+LINQ は静的型付けと IntelliSense で書きやすい。
+
+#### `??` による null 回避
+
+**GroupBy のキーは null NG** のため:
+```csharp
+.GroupBy(e => e.ProjectId ?? "(未設定)")
+```
+
+null を明示的な文字列に変換して、GroupBy が安定動作するようにする。
+
+#### `ToDictionary` によるルックアップテーブル
+
+**プロジェクト ID → 表示名の高速検索**:
+```csharp
+var projectNameMap = projects.ToDictionary(p => p.Id, p => p.DisplayName);
+var displayName = projectNameMap.TryGetValue(projectId, out var name) ? name : projectId;
+```
+
+O(1) のルックアップ、マスタが 100 件でも遅くならない。
+PS7 の `[hashtable]` に相当。
+
+#### タプル戻り値による複数値返却
+
+**内部ヘルパーメソッドで record 型を作らずシンプルに**:
+```csharp
+private static (
+    IReadOnlyList<ProjectSummary> ProjectSummaries,
+    double TotalWorkMinutes,
+    int SkippedCount
+) SummarizeWorkEntries(...)
+```
+
+呼び出し側は分解代入で受け取り:
+```csharp
+var (projectSummaries, totalWorkMinutes, skippedCount) = SummarizeWorkEntries(...);
+```
+
+#### 業務時間 vs 作業時間の分離集計
+
+**Work エントリと BusinessStart エントリを別々に集計**:
+- `TotalWorkMinutes`: 作業時間の合計
+- `TotalBusinessMinutes`: 業務時間の合計 (BusinessStart から)
+- `GapHours`: 業務中の空白時間 (会議、休憩等)
+
+**S1 の設計思想** (Work と BusinessStart の役割分担) が Phase 2.2 で活きた。
+
+#### エラーとスキップの両立
+
+**予測タイムでの判断: 「エラー出しつつスキップ」**:
+```csharp
+if (entry.EndTime is null)
+{
+    skippedCount++;
+    System.Diagnostics.Debug.WriteLine($"[SummaryService] EndTime null: Id={entry.Id}");
+    continue;
+}
+```
+
+- ログには出す (気づける)
+- でも処理は継続 (全集計が止まらない)
+- SkippedEntryCount で UI に「N 件スキップ」を通知可能
+
+**実務エンジニアの堅牢性の思想**。
+
+#### 一時テストによる動作確認
+
+**S9-6a の BusinessDayCalculator と同じパターン**:
+- MainWindow_Loaded に一時テストコード
+- 出力ウィンドウにダンプ
+- 実データで検証
+
+**「独立コンポーネント → 統合」の順序** を Phase 2.2 でも継続。
+
+### 参考リンク
+
+- Microsoft Learn (LINQ GroupBy): https://learn.microsoft.com/ja-jp/dotnet/csharp/linq/standard-query-operators/grouping-data
+- Microsoft Learn (ToDictionary): https://learn.microsoft.com/ja-jp/dotnet/api/system.linq.enumerable.todictionary
+- Microsoft Learn (タプル): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/builtin-types/value-tuples
+
+---
