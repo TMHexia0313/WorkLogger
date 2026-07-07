@@ -1466,3 +1466,101 @@ public void ForceReset()
 - Microsoft Learn (静的クラス): https://learn.microsoft.com/ja-jp/dotnet/csharp/programming-guide/classes-and-structs/static-classes-and-static-class-members
 
 ---
+---
+
+## 2026-07-06 (Day 10: Phase 1 完成 🎉)
+
+### 学習ゴール
+
+Mutex による 2 重起動禁止を実装し、Phase 1 の通しテストで全機能の動作を確認、
+Phase 1 を完成させる。
+
+### 理解したこと
+
+#### Mutex による 2 重起動禁止
+
+**基本パターン**:
+```csharp
+_mutex = new Mutex(true, "Global\\WorkLogger_SingleInstance_Mutex", out bool createdNew);
+
+if (!createdNew)
+{
+    MessageBox.Show("既に起動しています");
+    Shutdown();
+    return;
+}
+```
+
+**設計ポイント**:
+- **`Global\\` プレフィックス**: Terminal Services セッション間で共有
+- **`out bool createdNew`**: 今回作成したか判定
+- **ユニークな名前**: 他アプリと衝突しない識別子
+- **`_mutexOwned` フラグ**: `ReleaseMutex()` を呼ぶ責任者を明確化
+
+#### `out` パラメータ
+
+C# の複数戻り値パターン:
+```csharp
+public void GetInfo(out string name, out int age)
+```
+
+- `out` = 呼び出し側の変数に結果を書き込む
+- 呼び出し先で必ず代入が必要 (コンパイラチェック)
+- PS7 の `[ref]` に近いが、より安全
+
+#### `Application.OnStartup` / `OnExit`
+
+WPF のアプリケーションライフサイクル:
+- **OnStartup**: `InitializeComponent` の前
+- **OnExit**: 正常終了時のクリーンアップ
+
+**注意**: 強制終了 (タスクマネージャー kill、クラッシュ) では OnExit は呼ばれない。
+そのため OS の自動リソース解放に頼る設計が必要。
+
+#### `Application.Shutdown()`
+
+WPF アプリの終了を明示的に指示:
+- `return` だけでは終了しない
+- `Shutdown()` を呼んでから `return`
+- `OnExit` が呼ばれる (正常終了扱い)
+
+### Phase 1 完成の総括
+
+**S0〜S10 の全実装が完了**:
+- Models 層 (record 型、Nullable、DateTimeOffset)
+- Services 層 (依存性注入、関心の分離)
+- 状態機械 (TimeTracker、Idle/Ready/Recording)
+- UI (WPF、XAML、コードビハインド)
+- 永続化 (JSONL、アトミック書き込み、月次分割)
+- リカバリ機構 (4 択、× ブロック)
+- 深夜跨ぎ検出 (3 択、cutoffHour)
+- 2 重起動禁止 (Global Mutex)
+
+**24 コミット、Conventional Commits 徹底**。
+**「実装 → 学び → 実装 → 学び」のリズム**が階段状の履歴に刻まれた。
+
+### バグ発見と修正の履歴 (S1〜S10)
+
+1. **S9-3**: NullReferenceException (フィールド代入漏れ、警告見落とし)
+2. **S9-5**: リカバリダイアログ 2 回表示 (同一メソッド内で重複呼び出し)
+3. **S9-6d**: RestoreState の Idle 制約が業務日跨ぎ処理を阻害 (Open-Closed 原則で解決)
+4. **設計改善**: リカバリダイアログのキャンセル削除 (判断強制 UI)
+
+**すべてのバグ発見が "実装フェーズでの設計改善" に繋がった**。
+ADR-0021, ADR-0022 として設計判断を残す運用が定着。
+
+### 次のステップ: Phase 2
+
+**Phase 2 の順序 (Hexia の判断)**:
+1. **C**: UX 改善 (アイコン刷新、バリデーション UI) - 5〜10h
+2. **B**: 集計 + Excel エクスポート - 8〜12h
+3. **A**: MVVM リファクタリング - 15〜20h
+
+**「軽い順で達成感を維持しながら、Phase 6-7 の Redmine 連携に備える」戦略**。
+
+### 参考リンク
+
+- Microsoft Learn (Mutex): https://learn.microsoft.com/ja-jp/dotnet/api/system.threading.mutex
+- Microsoft Learn (Application class): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.application
+
+---

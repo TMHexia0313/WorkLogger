@@ -1,122 +1,101 @@
 # WorkLogger
 
-日々の業務稼働時間を、Excel/テキストへの手書きに比べて格段に低コストで記録するための WPF デスクトップアプリ。
+日々の業務稼働時間を記録する WPF デスクトップアプリケーション。
 
-将来的には Redmine の作業時間登録と連携することを目標とする。
+**開発者**: Hexia (NTTデータ東海)  
+**Phase 1 完成**: 2026-07-06  
+**現在のステータス**: Phase 1 完成 🎉
 
----
+## 概要
 
-## プロジェクト概要
+業務開始から作業ごとの記録、業務終了までを簡単なUIで記録し、JSONL形式で永続化するツール。将来的にはRedmineの作業時間登録との連携を目指す。
 
-- **開発者**: Hexia (個人プロジェクト)
-- **開始日**: 2026-07-03
-- **フレームワーク**: .NET 10 (LTS) + WPF
-- **開発環境**: Visual Studio 2026 Community
-- **プラットフォーム**: Windows 10 / 11
-- **ライセンス**: 未定（個人利用のみ想定）
+## 主要機能 (Phase 1)
 
----
+- ✅ **業務開始 → 作業開始 → 作業終了 → 業務終了**の完全フロー
+- ✅ **状態表示 + ボタンの動的切り替え** (Idle / Ready / Recording)
+- ✅ **経過時間のリアルタイム更新** (DispatcherTimer)
+- ✅ **JSONL 永続化**（月次分割、追記オンリー、アトミック書き込み）
+- ✅ **モーダルダイアログでの入力バリデーション**
+- ✅ **プロジェクトマスタ + 作業分類の連動選択**
+- ✅ **今日の履歴を JSONL から読み込んで表示**
+- ✅ **起動時リカバリ機構** (4 択、× ブロック、判断強制 UI)
+- ✅ **深夜跨ぎ検出** (3 択、cutoffHour 対応)
+- ✅ **2 重起動禁止** (Global Mutex)
+- ✅ **タイムゾーン継承** (DateTimeOffset 一貫性)
 
-## 主要機能（Phase 1）
+## 技術スタック
 
-- 業務開始/終了マーク
-- 作業開始/終了マーク（プロジェクト・作業分類・作業内容・メモを記録）
-- 現在の作業の経過時間リアルタイム表示
-- 今日の記録一覧表示
-- JSON Lines 形式での永続化（月次ファイル）
-- 業務日概念による深夜跨ぎ対応
-- 未終了エントリの起動時リカバリ
-- 2 重起動禁止
+- **フレームワーク**: .NET 10.0 (Windows Desktop)
+- **UI**: WPF (XAML + コードビハインド、Phase 2 で MVVM に移行予定)
+- **永続化**: JSON Lines 形式
+- **設計**: SOLID 原則、依存性注入、関心の分離、Open-Closed 原則
 
----
-
-## 将来の機能（Phase 2 以降）
-
-- MVVM へのリファクタリング
-- 日次/月次集計ビュー
-- JSONL → CSV 変換ツール（別プロジェクト）
-- タスクトレイ常駐 & グローバルホットキー
-- Redmine API 連携
-- 同時進行タスク対応
-- SQLite への移行検討
-
-詳細は `docs/DECISIONS.md` の ADR 一覧および Phase 計画を参照。
-
----
-
-## プロジェクト構成
+## プロジェクト構造
 
 ```
 WorkLogger/
-├─ WorkLogger.csproj      プロジェクト定義
-├─ App.xaml               アプリ全体定義 (XAML)
-├─ App.xaml.cs            アプリ全体定義 (C#)
-├─ MainWindow.xaml        メインウィンドウ (XAML)
-├─ MainWindow.xaml.cs     メインウィンドウ (C#)
+├── Models/                  # データモデル (record 型)
+│   ├── WorkEntry.cs
+│   ├── EntryType.cs
+│   ├── TrackerState.cs
+│   ├── AppConfig.cs
+│   ├── ProjectMaster.cs
+│   ├── CurrentEntryState.cs
+│   ├── RecoveryChoice.cs
+│   ├── BusinessDayChoice.cs
+│   └── DateTimeOffsetJsonConverter.cs
 │
-├─ Models/                データモデル
-├─ Services/              ロジック層
-├─ Views/                 画面
-├─ ViewModels/            (Phase 1 後半で追加予定)
+├── Services/                # ビジネスロジック層
+│   ├── IStorageService.cs
+│   ├── JsonLinesStorage.cs
+│   ├── ICurrentEntryStorage.cs
+│   ├── CurrentEntryJsonStorage.cs
+│   ├── IProjectRepository.cs
+│   ├── ProjectRepository.cs
+│   ├── AppConfigLoader.cs
+│   ├── TimeTracker.cs
+│   ├── RecoveryService.cs
+│   └── BusinessDayCalculator.cs
 │
-├─ data/                  実行時データ (Git 管理外)
-│   ├─ projects.json
-│   ├─ current.json
-│   └─ logs/
-│       └─ YYYY-MM.jsonl
+├── MainWindow.xaml(.cs)     # メインウィンドウ
+├── TaskStartDialog.xaml(.cs)      # 作業開始ダイアログ
+├── RecoveryDialog.xaml(.cs)       # 起動時リカバリダイアログ
+├── BusinessDayDialog.xaml(.cs)    # 深夜跨ぎダイアログ
+├── App.xaml(.cs)            # アプリケーションエントリポイント (Mutex)
 │
-├─ docs/                  ドキュメント
-│   ├─ DESIGN.md          設計文書
-│   ├─ DECISIONS.md       設計判断記録 (ADR)
-│   ├─ LEARNING.md        学習ログ
-│   └─ CHANGELOG.md       変更履歴 (将来)
-│
-├─ .gitignore
-└─ README.md              本ファイル
+└── docs/                    # 設計ドキュメント
+    ├── DECISIONS.md         # ADR (Architecture Decision Records)
+    ├── DESIGN.md            # 全体設計文書
+    └── LEARNING.md          # 学習ログ (Day 1〜9)
 ```
 
----
+## ロードマップ
 
-## セットアップ
+### Phase 1 (完成 🎉)
+"動くツール" の完成。全機能が JSONL 永続化と連動して動作。
 
-### 前提
+### Phase 2 (次期)
+- C: UX 改善（アイコン刷新、バリデーション UI）
+- B: 集計ビュー + Excel エクスポート
+- A: MVVM リファクタリング
 
-- Windows 10 / 11
-- Visual Studio 2026 Community 以上
-- .NET 10 SDK
+### Phase 3-5
+- Phase 3: データ管理 GUI (履歴編集、設定画面)
+- Phase 4: 常駐化 + ホットキー
+- Phase 5: 自動化機能 (アイドル検出は ON/OFF フラグ)
 
-### ビルド & 実行
+### Phase 6-7 (最終ゴール)
+- Phase 6: Redmine 読み取り連携
+- Phase 7: Redmine 書き込み連携 🎯
 
-```powershell
-cd WorkLogger
-dotnet build
-dotnet run
-```
+### Phase 8
+- 高度な機能 (同時進行タスク、SQLite 移行検討)
 
----
+## 開発ログ
 
-## データファイル
+**24 コミット達成** (Phase 1 完成時点)。詳細は `docs/LEARNING.md` を参照。
 
-実行時、以下の場所にデータが生成される（`config.json` の `dataDirectory` で変更可能）：
+## ライセンス
 
-- **デフォルト**: `<exe と同じフォルダ>/data/`
-- 主要ファイル:
-    - `projects.json` : プロジェクトマスタ（手動編集可）
-    - `current.json` : 記録中エントリ（クラッシュ復旧用）
-    - `logs/YYYY-MM.jsonl` : 月次稼働ログ
-
----
-
-## ドキュメント
-
-- `docs/DESIGN.md` : 技術設計文書
-- `docs/DECISIONS.md` : 設計判断記録 (ADR)
-- `docs/LEARNING.md` : C# / WPF 学習ログ
-
----
-
-## 開発フェーズ
-
-現在: **Phase 1 実装中**（2026-07-03 開始）
-
-Phase 計画の詳細は `docs/DECISIONS.md` の巻末を参照。
+個人開発プロジェクト。ライセンスは未定。
