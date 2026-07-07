@@ -181,16 +181,34 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <!-- Row 5: 閉じるボタン -->
+
+        <!-- Row 5: エクスポートボタン + 閉じるボタン -->
         <StackPanel Grid.Row="5"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Right">
+            Orientation="Horizontal"
+            HorizontalAlignment="Right">
+            <Button x:Name="exportExcelButton"
+            Width="150"
+            Height="30"
+            Margin="0,0,10,0"
+            Click="ExportExcelButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE9F9;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="14"
+                       Foreground="DarkGreen"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+                    <TextBlock Text="Excel エクスポート"
+                       VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
             <Button Content="閉じる"
-                    Width="100"
-                    Height="30"
-                    IsDefault="True"
-                    IsCancel="True"
-                    Click="CloseButton_Click" />
+            Width="100"
+            Height="30"
+            IsDefault="True"
+            IsCancel="True"
+            Click="CloseButton_Click" />
         </StackPanel>
+
     </Grid>
 </Window>

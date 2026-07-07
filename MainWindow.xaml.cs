@@ -578,23 +578,29 @@ public partial class MainWindow : Window
             $"[MainWindow] 業務日跨ぎ処理: {dialog.SelectedChoice}");
     }
 
- 
+
     /// <summary>
     /// 「集計を表示」メニュー項目クリック時のハンドラ (Phase 2.2 段階 2)。
     /// </summary>
     private void ShowSummaryMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (_summaryService is null)
+        if (_summaryService is null || _storage is null || _projectRepo is null)
         {
             MessageBox.Show(
-                "集計サービスが初期化されていません。",
+                "サービスが初期化されていません。",
                 "エラー",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             return;
         }
 
-        var summaryWindow = new SummaryWindow(_summaryService)
+        // ExcelExportService をここで生成 (SummaryWindow 起動時のみ必要)
+        var excelExportService = new ExcelExportService(_projectRepo);
+
+        var summaryWindow = new SummaryWindow(
+            _summaryService,
+            _storage,
+            excelExportService)
         {
             Owner = this
         };

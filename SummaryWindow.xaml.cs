@@ -17,6 +17,9 @@ namespace WorkLogger;
 public partial class SummaryWindow : Window
 {
     private readonly ISummaryService _summaryService;
+    private readonly IStorageService _storage;
+    private readonly IExcelExportService _excelExportService;
+
 
     /// <summary>現在表示中の対象月 (月初の 00:00:00)。</summary>
     private DateTimeOffset _currentMonth;
@@ -33,28 +36,29 @@ public partial class SummaryWindow : Window
     /// <see cref="SummaryWindow"/> の新しいインスタンスを初期化する。
     /// </summary>
     /// <param name="summaryService">集計サービス (依存性注入)。</param>
-    public SummaryWindow(ISummaryService summaryService)
+        public SummaryWindow(
+        ISummaryService summaryService,
+        IStorageService storage,
+        IExcelExportService excelExportService)
     {
         InitializeComponent();
         _summaryService = summaryService;
+        _storage = storage;
+        _excelExportService = excelExportService;
 
         // 初期表示: 今月
         var now = DateTimeOffset.Now;
         _currentMonth = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, now.Offset);
 
-        // Loaded イベントで初回集計 (async void はイベントハンドラなので許容)
-
         Loaded += async (s, e) =>
         {
-            // DatePicker の初期値を今月に設定 (フラグで無限ループ防止)
             _updatingDatePicker = true;
             monthDatePicker.SelectedDate = _currentMonth.DateTime;
             _updatingDatePicker = false;
-
             await RefreshAsync();
         };
-
     }
+
 
     /// <summary>
     /// 現在の対象月で集計を実行し、UI を更新する。
@@ -164,6 +168,87 @@ public partial class SummaryWindow : Window
     }
 
     /// <summary>
+    /// 「Excel エクスポート」ボタン押下時のハンドラ。
+    /// SaveFileDialog で保存先を選択させ、ExcelExportService を呼び出す。
+    /// </summary>
+    private async void ExportExcelButton_Click(object sender, RoutedEventArgs e)
+    {
+        // ─── SaveFileDialog で保存先を選択 ───
+        var saveDialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Excel エクスポート先の選択",
+            Filter = "Excel ファイル (*.xlsx)|*.xlsx",
+            DefaultExt = "xlsx",
+            FileName = $"稼働時間集計_{_currentMonth:yyyyMM}.xlsx"
+        };
+
+        if (saveDialog.ShowDialog() != true)
+        {
+            // ユーザーがキャンセル
+            return;
+        }
+
+        // ─── ボタン無効化 (処理中の 2 重クリック防止) ───
+        exportExcelButton.IsEnabled = false;
+
+        try
+        {
+            // ─── 集計データの取得 ───
+            var from = _currentMonth;
+            var to = _currentMonth.AddMonths(1).AddSeconds(-1);
+
+            var summary = await _summaryService.SummarizeAsync(from, to);
+
+            // ─── Work エントリの生データ取得 (詳細シート用) ───
+            var allEntries = new List<WorkEntry>();
+            var currentDate = DateOnly.FromDateTime(from.DateTime);
+            var endDate = DateOnly.FromDateTime(to.DateTime);
+
+            while (currentDate <= endDate)
+            {
+                var dayEntries = await _storage.ReadByBusinessDateAsync(currentDate);
+                allEntries.AddRange(dayEntries);
+                currentDate = currentDate.AddDays(1);
+            }
+
+            // ─── Excel エクスポート実行 ───
+            await _excelExportService.ExportAsync(summary, allEntries, saveDialog.FileName);
+
+            // ─── 完了通知 ───
+            var result = MessageBox.Show(
+                $"Excel ファイルを出力しました。\n\n{saveDialog.FileName}\n\n" +
+                "ファイルを開きますか？",
+                "エクスポート完了",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                // ファイルを既定のアプリで開く
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = saveDialog.FileName,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"Excel エクスポートに失敗しました。\n\n" +
+                $"種類: {ex.GetType().Name}\n" +
+                $"メッセージ: {ex.Message}",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            exportExcelButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
     /// DatePicker で日付が選択された時のハンドラ。
     /// 選択された日付が属する月を対象月として集計を再実行する。
     /// </summary>
@@ -199,4 +284,5 @@ public partial class SummaryWindow : Window
 
         await RefreshAsync();
     }
+
 }
