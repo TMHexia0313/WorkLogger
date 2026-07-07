@@ -14,15 +14,41 @@
 
     <Grid Margin="10">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />            <!-- Row 0: メニューバー -->
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- Row 0: メニューバー (Phase 2.2 段階 2) -->
+        <Menu Grid.Row="0"
+          Margin="0,0,0,10">
+            <MenuItem Header="ファイル(_F)">
+                <MenuItem Header="集計を表示(_S)"
+                      Click="ShowSummaryMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE9F9;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Foreground="DarkBlue" />
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="終了(_X)"
+                      Click="ExitMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE711;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Foreground="Gray" />
+                    </MenuItem.Icon>
+                </MenuItem>
+            </MenuItem>
+        </Menu>
 
-        <!-- Row 0: 現在の状態 -->
-        <GroupBox Grid.Row="0"
+        <!-- Row 1: 現在の状態 -->
+        <GroupBox Grid.Row="1"
           Header="現在の状態"
           Margin="0,0,0,10"
           Padding="10">
@@ -115,8 +141,8 @@
             </Grid>
         </GroupBox>
 
-        <!-- Row 1: 操作 -->
-        <GroupBox Grid.Row="1"
+        <!-- Row 2: 操作 -->
+        <GroupBox Grid.Row="2"
           Header="操作"
           Margin="0,0,0,10"
           Padding="10">
@@ -222,9 +248,9 @@
         </GroupBox>
 
 
-        <!-- Row 2: 今日の記録 (残り高さを埋める) -->
+        <!-- Row 3: 今日の記録 (残り高さを埋める) -->
 
-        <GroupBox Grid.Row="2"
+        <GroupBox Grid.Row="3"
           Header="今日の記録"
           Margin="0,0,0,10"
           Padding="10">
@@ -255,8 +281,8 @@
         </GroupBox>
 
 
-        <!-- Row 3: フッター -->
-        <TextBlock Grid.Row="3"
+        <!-- Row 4: フッター -->
+        <TextBlock Grid.Row="4"
                    Text="今日の合計: 0.0h (業務時間: 0.0h)"
                    HorizontalAlignment="Right"
                    FontStyle="Italic" />
