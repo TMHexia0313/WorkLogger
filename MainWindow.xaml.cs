@@ -566,10 +566,16 @@ public partial class MainWindow : Window
             DateTimeOffset.Now,
             _config.BusinessDayCutoffHour);
 
-        var dialog = new BusinessDayDialog(
-            previousBusinessEntry: state.BusinessEntry,
-            savedAt: state.SavedAt,
-            currentBusinessDate: currentBusinessDate)
+
+        // ★ Phase 2.3-5: ViewModel 経由で Dialog を生成
+        var viewModel = new BusinessDayViewModel(
+            previousBusinessDate: FormatPreviousBusinessDate(state.BusinessEntry),
+            businessStart: FormatBusinessStart(state.BusinessEntry),
+            savedAt: FormatBusinessDaySavedAt(state.SavedAt),
+            currentBusinessDate: FormatCurrentBusinessDate(currentBusinessDate));
+
+
+        var dialog = new BusinessDayDialog(viewModel)
         {
             Owner = this
         };
@@ -584,10 +590,8 @@ public partial class MainWindow : Window
         }
 
         // 選択された処理を実行
-        await _recoveryService.HandleBusinessDayCrossoverAsync(state, dialog.SelectedChoice);
+        await _recoveryService.HandleBusinessDayCrossoverAsync(state, dialog.ViewModel.SelectedChoice);
 
-        System.Diagnostics.Debug.WriteLine(
-            $"[MainWindow] 業務日跨ぎ処理: {dialog.SelectedChoice}");
     }
 
 
@@ -660,6 +664,48 @@ public partial class MainWindow : Window
     private static string FormatSavedAt(CurrentEntryState state)
     {
         return $"最終保存: {state.SavedAt:yyyy-MM-dd HH:mm:ss}";
+    }
+
+    /// <summary>
+    /// 業務日跨ぎダイアログ用の前回業務日の表示文字列を生成する (Phase 2.3-5)。
+    /// </summary>
+    private static string FormatPreviousBusinessDate(WorkEntry? businessEntry)
+    {
+        if (businessEntry is null)
+        {
+            return "前回の業務日: (なし)";
+        }
+
+        return $"前回の業務日: {businessEntry.BusinessDate:yyyy-MM-dd}";
+    }
+
+    /// <summary>
+    /// 業務日跨ぎダイアログ用の業務開始時刻の表示文字列を生成する (Phase 2.3-5)。
+    /// </summary>
+    private static string FormatBusinessStart(WorkEntry? businessEntry)
+    {
+        if (businessEntry is null)
+        {
+            return "業務開始: (なし)";
+        }
+
+        return $"業務開始: {businessEntry.StartTime:HH:mm}";
+    }
+
+    /// <summary>
+    /// 業務日跨ぎダイアログ用の最終保存時刻の表示文字列を生成する (Phase 2.3-5)。
+    /// </summary>
+    private static string FormatBusinessDaySavedAt(DateTimeOffset savedAt)
+    {
+        return $"最終保存: {savedAt:yyyy-MM-dd HH:mm:ss}";
+    }
+
+    /// <summary>
+    /// 業務日跨ぎダイアログ用の現在業務日の表示文字列を生成する (Phase 2.3-5)。
+    /// </summary>
+    private static string FormatCurrentBusinessDate(DateOnly currentBusinessDate)
+    {
+        return $"現在の業務日: {currentBusinessDate:yyyy-MM-dd}";
     }
 
 }

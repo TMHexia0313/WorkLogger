@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:WorkLogger"
         mc:Ignorable="d"
         Title="業務日が変わっています"
-        Height="420"
+        Height="400"
         Width="500"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
@@ -18,87 +18,91 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 警告メッセージ -->
-        <TextBlock Grid.Row="0"
-                   Text="⚠ 業務日が変わっています"
-                   FontSize="16"
-                   FontWeight="Bold"
-                   Foreground="DarkOrange"
-                   Margin="0,0,0,10" />
-
-        <TextBlock Grid.Row="1"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,15">
-            <Run Text="前日の業務終了が完了していないまま、新しい業務日を迎えています。" />
-        </TextBlock>
-
-        <!-- 状態情報 + 選択肢 -->
-        <StackPanel Grid.Row="2">
-            <!-- 状態情報 -->
-            <Border BorderBrush="LightGray"
-                    BorderThickness="1"
-                    Padding="10"
-                    Margin="0,0,0,15"
-                    CornerRadius="3"
-                    Background="#F5F5F5">
-                <StackPanel>
-                    <TextBlock x:Name="previousBusinessDateText"
-                               Text="前回の業務日: (情報)"
-                               Margin="0,0,0,3" />
-                    <TextBlock x:Name="businessStartText"
-                               Text="業務開始: (情報)"
-                               Margin="0,0,0,3" />
-                    <TextBlock x:Name="savedAtText"
-                               Text="最終保存: (情報)"
-                               Margin="0,0,0,3"
-                               Foreground="Gray"
-                               FontSize="12" />
-                    <TextBlock x:Name="currentBusinessDateText"
-                               Text="現在の業務日: (情報)"
-                               Margin="0,5,0,0"
-                               FontWeight="Bold"
-                               Foreground="DarkBlue" />
-                </StackPanel>
-            </Border>
-
-            <!-- 選択肢 -->
-            <TextBlock Text="前日の業務をどう扱いますか？"
+        <!-- 警告ヘッダ -->
+        <StackPanel Grid.Row="0"
+                    Orientation="Horizontal"
+                    Margin="0,0,0,10">
+            <TextBlock Text="&#xE7BA;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="20"
+                       Foreground="DarkOrange"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0" />
+            <TextBlock Text="業務日が変わっています"
+                       FontSize="16"
                        FontWeight="Bold"
-                       Margin="0,0,0,8" />
-
-            <StackPanel>
-                <RadioButton x:Name="endAt2359Radio"
-                             GroupName="BusinessDayChoice"
-                             IsChecked="True"
-                             Margin="0,0,0,5">
-                    <TextBlock>
-                        <Run Text="(1) 昨日 23:59 で業務終了扱い、新規開始" FontWeight="Bold" />
-                        <Run Text=" (推奨)" Foreground="DarkGreen" FontStyle="Italic" />
-                    </TextBlock>
-                </RadioButton>
-
-                <RadioButton x:Name="endAt2200Radio"
-                             GroupName="BusinessDayChoice"
-                             Content="(2) 昨日 22:00 で業務終了扱い、新規開始"
-                             Margin="0,0,0,5" />
-
-                <RadioButton x:Name="continueRadio"
-                             GroupName="BusinessDayChoice"
-                             Margin="0,0,0,5">
-                    <TextBlock>
-                        <Run Text="(3) 昨日の業務として続行" />
-                        <Run Text=" (深夜作業扱い)" Foreground="DarkGray" FontStyle="Italic" />
-                    </TextBlock>
-                </RadioButton>
-            </StackPanel>
+                       VerticalAlignment="Center" />
         </StackPanel>
 
-        <!-- OK ボタンのみ -->
-        <StackPanel Grid.Row="3"
+        <!-- 説明文 -->
+        <TextBlock Grid.Row="1"
+                   Text="前回起動時に業務終了していなかったようです。前日の業務をどう処理するか選択してください。"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,10" />
+
+        <!-- 業務日情報 -->
+        <Border Grid.Row="2"
+                BorderBrush="LightGray"
+                BorderThickness="1"
+                Padding="10"
+                Margin="0,0,0,15">
+
+            <StackPanel>
+                <TextBlock Text="{Binding PreviousBusinessDateText}"
+                   Margin="0,0,0,3" />
+                <TextBlock Text="{Binding BusinessStartText}"
+                   Margin="0,0,0,3" />
+                <TextBlock Text="{Binding SavedAtText}"
+                   Margin="0,0,0,3"
+                   Foreground="Gray"
+                   FontSize="12" />
+                <TextBlock Text="{Binding CurrentBusinessDateText}"
+                   Margin="0,5,0,0"
+                   FontWeight="Bold"
+                   Foreground="DarkBlue" />
+            </StackPanel>
+
+        </Border>
+
+        <!-- 3 択 RadioButton -->
+        <StackPanel Grid.Row="3">
+            <RadioButton GroupName="BusinessDayChoice"
+                         IsChecked="{Binding IsEndYesterdayAt2359Checked}"
+                         Margin="0,0,0,8">
+                <TextBlock TextWrapping="Wrap">
+                    <Run Text="(1) " FontWeight="Bold" />
+                    <Run Text="昨日 23:59 で業務終了扱いにする" />
+                    <Run Text=" (推奨)" Foreground="DarkGreen" FontStyle="Italic" />
+                </TextBlock>
+            </RadioButton>
+
+            <RadioButton GroupName="BusinessDayChoice"
+                         IsChecked="{Binding IsEndYesterdayAt2200Checked}"
+                         Margin="0,0,0,8">
+                <TextBlock TextWrapping="Wrap">
+                    <Run Text="(2) " FontWeight="Bold" />
+                    <Run Text="昨日 22:00 で業務終了扱いにする" />
+                </TextBlock>
+            </RadioButton>
+
+            <RadioButton GroupName="BusinessDayChoice"
+                         IsChecked="{Binding IsContinueAsYesterdayChecked}"
+                         Margin="0,0,0,8">
+                <TextBlock TextWrapping="Wrap">
+                    <Run Text="(3) " FontWeight="Bold" />
+                    <Run Text="昨日の業務として続行する" />
+                    <Run Text=" (深夜作業扱い)" Foreground="Gray" FontStyle="Italic" />
+                </TextBlock>
+            </RadioButton>
+        </StackPanel>
+
+        <!-- OK ボタン -->
+        <StackPanel Grid.Row="4"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,15,0,0">
@@ -106,7 +110,7 @@
                     Width="100"
                     Height="30"
                     IsDefault="True"
-                    Click="OkButton_Click" />
+                    Command="{Binding ConfirmCommand}" />
         </StackPanel>
     </Grid>
 </Window>
