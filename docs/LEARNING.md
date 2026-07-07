@@ -2241,3 +2241,185 @@ var projects = await _project*epo.LoadAllAsync(cancellationToken*;*var projectNa
 - Microsoft Lear* (SaveFileDialog): https://learn.m*crosoft.com/ja-jp/dotnet/api/micro*oft.win32.savefiledialog
 
 ---
+---
+
+## 2026-07-07 (Day 15: Phase 2.3-3 - TaskStartDialog MVVM リファクタ)
+
+### 学習ゴール
+
+Phase 2.3 のリファクタ第 1 弾として、最もシンプルな TaskStartDialog を MVVM 化する。
+CommunityToolkit.Mvvm の属性ベース記述を活用し、
+「疎結合なのに近くに感じる」を実装レベルで体感する。
+
+### 理解したこと
+
+#### CommunityToolkit.Mvvm の属性
+
+**`[ObservableProperty]`**:
+- private フィールドに付ける
+- Source Generator が Public プロパティ + INotifyPropertyChanged 対応を自動生成
+
+**`[NotifyPropertyChangedFor(nameof(X))]`**:
+- あるプロパティ変更時に、X プロパティの変更通知も発火
+- 計算プロパティを "依存プロパティ変更で自動再計算" させる
+
+**`[NotifyCanExecuteChangedFor(nameof(YCommand))]`**:
+- あるプロパティ変更時に、YCommand の CanExecute を再評価
+- ボタンの動的有効/無効化 (グレーアウト) を実現
+
+**`[RelayCommand(CanExecute = nameof(CanX))]`**:
+- private メソッドに付ける
+- Source Generator が XCommand プロパティ (ICommand) を自動生成
+- CanExecute として指定したメソッドで有効/無効判定
+
+#### Source Generator の実物
+
+**属性 1 行が 20-30 行の自動生成コードに膨らむ**:
+```csharp
+[ObservableProperty]
+private ProjectMaster? _selectedProject;
+```
+↓ Source Generator
+```csharp
+public ProjectMaster? SelectedProject
+{
+    get => _selectedProject;
+    set
+    {
+        if (!EqualityComparer<ProjectMaster?>.Default.Equals(_selectedProject, value))
+        {
+            OnSelectedProjectChanging(value);
+            OnPropertyChanging(...);
+            _selectedProject = value;
+            OnSelectedProjectChanged(value);
+            OnPropertyChanged(...);
+            // NotifyPropertyChangedFor の効果
+            OnPropertyChanged(nameof(Activities));
+            // NotifyCanExecuteChangedFor の効果
+            OkCommand.NotifyCanExecuteChanged();
+        }
+    }
+}
+```
+
+**Java Getter/Setter の C# 進化系**:
+- Java: 手書き 15 行のボイラープレート
+- C# Property: `{ get; set; }` で 1 行
+- C# + Source Generator: `[ObservableProperty]` で INotifyPropertyChanged 対応まで含む
+
+#### RequestClose イベントによる View 疎結合
+
+**ViewModel は View の型を知らないまま "閉じる" を指示**:
+
+```csharp
+// ViewModel
+public event Action<bool>? RequestClose;
+
+[RelayCommand]
+private void Ok() => RequestClose?.Invoke(true);
+
+// View
+viewModel.RequestClose += result =>
+{
+    DialogResult = result;
+    Close();
+};
+```
+
+**利点**:
+- ViewModel は Window 型に依存しない (テスト容易)
+- View 側で "閉じ方" を制御できる
+
+#### View のコード激減
+
+**Before (Phase 2.2)**: TaskStartDialog.xaml.cs 130 行超  
+**After (Phase 2.3)**: 15 行
+
+**削減されたもの**:
+- バリデーションロジック (CanOk() に集約)
+- 5 つの `{ get; private set; }` 出力プロパティ (ViewModel の計算プロパティに)
+- ComboBox 連動 (SelectionChanged) (Binding が代替)
+- TextChanged イベント (UpdateSourceTrigger=PropertyChanged が代替)
+- Phase 2.1 の赤枠バリデーション UI (一旦削除、動的グレーアウトで代替)
+
+**残ったもの**:
+- DataContext 設定
+- RequestClose 購読
+- 初期フォーカス (Loaded で `descriptionTextBox.Focus()`)
+
+#### XAML の宣言的化
+
+**Before (属性ベース)**:
+```xml
+<ComboBox x:Name="projectComboBox"
+          SelectionChanged="ProjectComboBox_SelectionChanged" />
+```
+
+**After (Binding ベース)**:
+```xml
+<ComboBox ItemsSource="{Binding Projects}"
+          SelectedItem="{Binding SelectedProject}"
+          DisplayMemberPath="DisplayName" />
+```
+
+**変化のポイント**:
+- x:Name (コードビハインド参照用) 不要
+- SelectionChanged (手動連動用) 不要
+- Binding が双方向自動同期
+
+#### UpdateSourceTrigger=PropertyChanged
+
+**デフォルト**: TextBox からフォーカスが外れた時に ViewModel 反映  
+**PropertyChanged**: 1 文字入力ごとに ViewModel 反映
+
+**用途**: CanOk() のリアルタイム再評価 → OK ボタン動的グレーアウト
+
+**Phase 2.1 のバリデーション UI (MessageBox → 赤枠) より、
+さらに一歩進んだ UX** (押せる状態が視覚的にわかる)。
+
+#### Input / Output プロパティの分離
+
+**ViewModel の設計思想**:
+
+| 用途 | プロパティ | 特徴 |
+|---|---|---|
+| **UI Binding** | `InputDescription` 等 | 生の値、Two-Way |
+| **呼び出し元用** | `OutputDescription` 等 | Trim + null 正規化 |
+
+**計算プロパティで常に正規化**:
+```csharp
+public string OutputDescription => InputDescription.Trim();
+public string? OutputRedmineIssueId =>
+    string.IsNullOrWhiteSpace(InputRedmineIssueId) ? null : InputRedmineIssueId.Trim();
+```
+
+**Phase 1 の TaskStartDialog では "OK 押下時に正規化"** だったが、
+**Phase 2.3 では "計算プロパティで常に正規化"** の発想。
+
+### 詰まったこと
+
+なし (座学が十分だったため、実装はスムーズに進行)。
+
+### 「疎結合なのに近くに感じる」の実装レベル確信
+
+**予測 2 の実装確認**: OK ボタン動的グレーアウト
+- 作業内容 TextBox に 1 文字入力 → OK ボタン有効化
+- 全消去 → OK ボタングレーアウト
+- 半角スペースのみ → OK ボタングレーアウト
+- **CanOk() が呼ばれる度に評価、UI が自動追従**
+
+**予測 3 の実装確認**: プロジェクト → 作業分類の連動
+- プロジェクト ComboBox 変更 → 作業分類 ComboBox 自動更新
+- 手動制御コードは 1 行もなし
+- **[NotifyPropertyChangedFor(nameof(Activities))] の効果**
+
+**Hexia の "MVC の進化系" 直感と "Java Getter/Setter アナロジー" が
+実装で確信に変わった瞬間**。
+
+### 参考リンク
+
+- CommunityToolkit.Mvvm 公式: https://learn.microsoft.com/ja-jp/dotnet/communitytoolkit/mvvm/
+- ObservableProperty: https://learn.microsoft.com/ja-jp/dotnet/communitytoolkit/mvvm/generators/observableproperty
+- RelayCommand: https://learn.microsoft.com/ja-jp/dotnet/communitytoolkit/mvvm/generators/relaycommand
+
+---
