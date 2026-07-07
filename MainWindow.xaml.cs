@@ -613,10 +613,15 @@ public partial class MainWindow : Window
         // ExcelExportService をここで生成 (SummaryWindow 起動時のみ必要)
         var excelExportService = new ExcelExportService(_projectRepo);
 
-        var summaryWindow = new SummaryWindow(
+
+        // ★ Phase 2.3-6: MVVM 化に伴い、ViewModel 経由で Window を生成
+        var summaryViewModel = new SummaryViewModel(
             _summaryService,
             _storage,
-            excelExportService)
+            excelExportService);
+
+
+        var summaryWindow = new SummaryWindow(summaryViewModel)
         {
             Owner = this
         };
