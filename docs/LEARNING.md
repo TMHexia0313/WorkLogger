@@ -1564,3 +1564,161 @@ ADR-0021, ADR-0022 として設計判断を残す運用が定着。
 - Microsoft Learn (Application class): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.application
 
 ---
+---
+
+## 2026-07-06 (Day 11: Phase 2.1 UX 改善 - アイコン刷新 + バリデーション UI)
+
+### 学習ゴール
+
+Phase 2.1 として、モノクロ絵文字を Segoe MDL2 Assets アイコンフォントに置換し、
+バリデーション UI を MessageBox から視覚的フィードバックに改善する。
+
+### 理解したこと
+
+#### Segoe MDL2 Assets アイコンフォント
+
+**Windows 10/11 標準搭載のアイコンフォント**:
+- 依存ゼロ、ベクター、単色 (Foreground で色付け可能)
+- 1000+ 種類のアイコン (Unicode 私用領域 E000-F8FF)
+
+**XAML での使い方**:
+```xml
+<TextBlock Text="&#xE708;"
+           FontFamily="Segoe MDL2 Assets"
+           FontSize="24"
+           Foreground="Gray" />
+```
+
+**要点**:
+- `&#x` = XAML の Unicode 16 進表記
+- `FontFamily="Segoe MDL2 Assets"` でフォント指定
+- `Foreground` で色付け (絵文字と違って自由に指定可能)
+- `FontSize` でサイズ (文字として扱われる)
+
+**参考**: https://learn.microsoft.com/ja-jp/windows/apps/design/style/segoe-ui-symbol-font
+
+#### アイコンとテキストの並べ方
+
+**別 TextBlock を StackPanel で横並び** が推奨:
+```xml
+<StackPanel Orientation="Horizontal">
+    <TextBlock Text="&#xE708;"
+               FontFamily="Segoe MDL2 Assets"
+               FontSize="24"
+               Foreground="Gray"
+               VerticalAlignment="Center"
+               Margin="0,0,10,0" />
+    <TextBlock Text="業務未開始"
+               VerticalAlignment="Center" />
+</StackPanel>
+```
+
+**理由**:
+- フォントが違う (アイコンは Segoe MDL2 Assets、テキストは通常)
+- 色を個別に指定可能
+- `<Run>` で 1 つの TextBlock 内に書くこともできるが、複雑化する
+
+#### Button 内のカスタム Content
+
+**現状**: `Content="🌅 業務開始"` で 1 つの文字列
+**改善**: `Content` に StackPanel を入れて、アイコン + テキストを分離
+
+```xml
+<Button ...>
+    <StackPanel Orientation="Horizontal">
+        <TextBlock Text="&#xE768;"
+                   FontFamily="Segoe MDL2 Assets"
+                   Foreground="Green" .../>
+        <TextBlock Text="業務開始" .../>
+    </StackPanel>
+</Button>
+```
+
+**Button の Content は文字列だけでなく任意の UI 要素を受け付ける**。
+
+#### 色による視覚言語の確立
+
+**Phase 2.1 で確立した色分け**:
+
+| 意味 | 色 | 使用箇所 |
+|---|---|---|
+| **非活性** (Idle、待機) | Gray | 業務未開始、作業待機 |
+| **業務中** (活動、注意) | DarkOrange | 業務時間のアイコン |
+| **集中作業中** | DarkBlue | 作業中のアイコン |
+| **開始 / Go** | Green | 業務開始、作業開始ボタン |
+| **停止 / Stop** | DarkRed | 業務終了、作業終了ボタン |
+
+**信号機のメタファー** (緑=進む、赤=止まる) を採用。
+
+#### バリデーション UI (視覚的フィードバック)
+
+**Phase 1 の課題**:
+- MessageBox で「作業内容を入力してください」→ OK → フォーカス移動
+- 操作をブロックする、モダンな UX ではない
+
+**Phase 2.1 の改善**:
+- TextBox の枠を赤に (`BorderBrush = Red`)
+- エラーメッセージを TextBox の下に赤字で表示
+- MessageBox 削除
+
+**実装パターン (アプローチ A: コードビハインド)**:
+
+```csharp
+private void ShowValidationError(TextBox textBox, TextBlock errorText)
+{
+    textBox.BorderBrush = Brushes.Red;
+    textBox.BorderThickness = new Thickness(2);
+    errorText.Visibility = Visibility.Visible;
+    textBox.Focus();
+}
+
+private void ClearValidationError(TextBox textBox, TextBlock errorText)
+{
+    textBox.ClearValue(TextBox.BorderBrushProperty);  // ← デフォルトに戻す
+    textBox.ClearValue(TextBox.BorderThicknessProperty);
+    errorText.Visibility = Visibility.Collapsed;
+}
+```
+
+**`ClearValue` の重要性**:
+- `BorderBrush = null` は "枠なし" (透明枠)
+- **`ClearValue` は WPF のデフォルトスタイルに戻す** (元のグレー枠)
+- **DependencyProperty の思想**: 明示的にセットした値をクリアして継承値に戻す
+
+#### TextChanged による即応フィードバック
+
+```csharp
+private void DescriptionTextBox_TextChanged(...)
+{
+    if (!string.IsNullOrWhiteSpace(descriptionTextBox.Text))
+    {
+        ClearValidationError(descriptionTextBox, descriptionErrorText);
+    }
+}
+```
+
+**入力した瞬間に赤枠が消える** = "あ、直った" の即時実感。
+
+**設計判断の分岐**:
+- **アプローチ A (TextChanged で即消える)**: UX 即応性
+- **アプローチ B (次回検証時に消える)**: 実装シンプル
+
+今回は A を採用 (即応性優先)。
+
+#### WPF のバリデーション実装方式 (3 択)
+
+| 方式 | 難易度 | 実装量 | 用途 |
+|---|---|---|---|
+| **A: コードビハインド直接制御** (今回) | ★ | 少 | Phase 1〜2.1 |
+| **B: IDataErrorInfo / INotifyDataErrorInfo** | ★★★ | 多 | MVVM 前提 |
+| **C: ValidationRule** | ★★ | 中 | XAML 中心、Binding 前提 |
+
+**Phase 2.3 の MVVM リファクタで C の ValidationRule に置き換え予定**。
+
+### 参考リンク
+
+- Microsoft Learn (Segoe MDL2 Assets): https://learn.microsoft.com/ja-jp/windows/apps/design/style/segoe-ui-symbol-font
+- Microsoft Learn (WPF Validation): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/data/how-to-implement-binding-validation
+- Microsoft Learn (Button.Content): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.button
+
+---
