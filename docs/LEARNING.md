@@ -2028,7 +2028,7 @@ private voi* ProjectDataGrid_Selection*hanged(...)
         selectedProjectLabel.Text*= "*業分類別 (プロジェクトを選択してください)";
     }
 }
-`*`
+```
 
 Day 4 で学んだパターンマッチングを DataGrid で*用。
 
@@ -2060,8 +2060,185 @@ Phase 2.2 の「ボタン連打だるい」*D*tePicker 追加）。
 
 ### 参考リンク
 
-- Microsoft L*arn (DataGrid): https*//learn.microsoft.com/ja-jp/dotnet*desktop/wpf/controls/datagrid
-- Mi*rosoft Learn (Men*): https://learn.microsoft.com/ja-*p/dotnet/desktop/wpf/controls/menu*overview
-- Microsoft Learn (DatePi*ker): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/controls/datepicker
+- Microsoft Learn (DataGrid): https*//learn.microsoft.com/ja-jp/dotnet*desktop/wpf/controls/datagrid
+- Microsoft Learn (Men): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/menu*overview
+- Microsoft Learn (DatePicker): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/controls/datepicker
+
+---*
+## 2026-07-07 (Day 14: Phase 2.2 *階 3 - Excel エクスポート)
+
+### 学習ゴール
+
+Ph*se 2.2 段階 3 として、ClosedXML NuGet パッ*ージを導入し、
+月次工数報告として上長にそのまま提出できる 3 シー*構成の Excel を出力する。
+
+### 理解したこと
+
+####*NuGet パッケージマネージャー
+
+**.NET エコシステムの依*管理ツール**。R*EL の dnf、Python の pip と同じ思想。
+
+**イン*トール方法**:
+- GUI: プロジェクト右クリック → NuGe* パッケージの管理*- CLI: `dotnet add package ClosedX*L`
+
+**`.csproj` の変更**:
+```xml
+<Ite*Group>
+    <PackageReference Inclu*e="ClosedXML" Version="0.104.x" />*</ItemGroup>
+```
+
+**依存の自動解決**:
+- C*osedXML 導入 → `DocumentFormat.OpenX*l`、`ExcelNumberFormat` 等も自動取得
+- `%*SERPROFILE%\.nuget\packages\` に展開
+***RHEL/dnf との対比**:
+| RHEL/dnf | .N*T/NuGet |
+|---|*--|
+| `dnf install httpd` | `dotne* add package ClosedXML` |
+| `/etc/*um.repos.d/`*| `nuget.config` |
+| RPM の依存関係解決 |*NuGet の依存関係解決 |
+
+#### ClosedXML の基* API
+
+**Excel ファイル (.xlsx) を C# から*うライブラリ**。*
+**基本パターン**:
+```csharp
+using var w*rkbook = new XLWorkbook();
+var she*t = workbook.Worksheets.Add("シート名"*;
+sheet.Cell("A1").Value = "値";
+sh*et.Cell("A1").Style.Font.Bold = tr*e;
+workbook.SaveAs("output.xlsx");*```
+
+**主要クラス**:
+- `XLWorkbook`: Ex*el ファイル全体
+- `IXLWorksheet`: 1 つのシー*
+- `IXLCell`: 1 つのセル
+- `IXLRange`:*セル範囲
+
+**書式設定**:
+- `Style.Font.Bold*= true`
+- `Style.Fill.BackgroundCo*or = XLColor.LightGray`
+- `Style.N*mberFormat.Format = "0.00"`
+- `Sty*e.Border.OutsideBorder = XLBorderS*yleValues.Thin`
+
+**便利機能**:
+- `shee*.Columns().AdjustToContents()`: 列幅*動調整
+- `sheet.Range(1, 1, 5, 3)`: 範*指定して一括書式設定
+
+#### using var 宣言 (C# *+)
+
+```csharp
+using var workbook =*new XLWorkbook();
+// ... 処理 ...
+//*スコープを抜けると自動的に*Dispose()
+```
+
+従来の `using (var wor*book = new XLWorkbook()) { ... }` *簡略版。
+`IDisposable` のリソース管理がシンプル*書ける。
+
+#### Task.Run による同期 API の非同期*
+
+```csharp
+await Task.Run(()*=>
+{
+    using var workbook = new *LWorkbook();
+    // ... 同期処理 ...
+ *  workbook.SaveAs(filePath);
+}, ca*cellationToken);
+```
+
+**なぜ Task.Ru***:
+- ClosedXML の SaveAs は同期 API
+-*ファイル I/O + CPU 処理を含む
+- Task.Run で別*レッド実行 → UI スレッドがブロックされない
+
+**S2 の F*le.WriteAllTextAs*nc との違い**:
+- 非同期版 API がある場合: 直接 aw*it
+- 非同期版 API がない場合: Task.Run でラップ*
+#### Microsoft.Win32.SaveFileDial*g
+
+**WPF 標準のファイル保存*イアログ**:
+```csharp
+var saveDialog =*new Microsoft.Win32.SaveFileDialog*{*    Title = "Excel エクスポート先の選択",
+    Filter = "Excel ファイル (*.xlsx)|*.xlsx",
+    DefaultExt = "x*sx",
+    FileName = $"稼働時間集計_{_cur*entMonth:yyyyMM}.xlsx"
+};
+
+if*(saveDialog.ShowDialog() != true) *eturn;  // キャンセル
+// saveDialog.Fil*Name に保存先パスが入る
+```
+
+**追加参照不要**（WPF*に組み込まれている）。
+
+#### Process.Start によ*関連付け実行
+
+```csharp
+System*Diagnostics.Process.Start(new Syst*m.Diagnostics.ProcessStartInfo
+{
+ *  FileName = saveDialog.FileName,
+*   UseShellEx*cute = true
+});
+```
+
+**`UseShellEx*cute = true`**:
+- Windows のシェル関連付け*使用
+- `.xlsx` → Excel（or LibreOffic* Calc）で自動的に開く
+- `false` だと実行ファイルパス*して解釈される
+
+PS7 対比: `Invoke-Item` や*`Start-Process` と同じ発想。
+
+#### try-f*nally によるボタン無効化パターン
+
+```csharp
+exp*rtExcelButton.IsEnabled = false;
+t*y
+{
+    // 処理...
+}
+finally
+{
+    e*portExcelButton.IsEnabled =*true;
+}
+```
+
+**UX の基本パターン**:
+- 処理中* 2 重クリック防止
+- 例外が出ても finally で確実に有効*
+- ユーザーが状態を認*できる
+
+#### 3 シート構成の設計
+
+**サマリ**:
+- 一*で全体把握
+- タイトル、期間、生成日時
+- サマリ数値（業務*作業、空白）
+- プロジェクト別テーブル
+
+**詳細**:
+- 全 *ork エントリを時系列順
+- 9*列（日付、開始、終了、時間、プロジェクト、作業分類、作業内容、Red*ine、メモ）
+
+**クロス集計**:
+- プロジェクト × 作業分*のマトリクス
+- 各セル、行合計、列合計、*合計
+
+**「1 シート見ればわかる」から「詳細に追跡した*」まで対応**。
+
+#### プロジェクト名解決の再利用
+
+```c*harp
+var projects = await _project*epo.LoadAllAsync(cancellationToken*;*var projectNameMap = projects.ToDi*tionary(p => p.Id, p => p.DisplayN*me);
+```
+
+**Phase 2.2*段階 1 の SummaryService と同じパターン**。
+関*の分離: ExcelExportService は Excel 生成*集中、
+プロジェクト名は IProjectRepository が担*。
+
+### 参考リンク
+
+- ClosedXML GitHub: *ttps://github.com/ClosedXML/Cl*sedXML
+- Microsoft Learn (NuGet): *ttps://learn.microsoft.com/ja-jp/n*get/what-is-nuget
+- Microsoft Lear* (SaveFileDialog): https://learn.m*crosoft.com/ja-jp/dotnet/api/micro*oft.win32.savefiledialog
 
 ---
+````*
