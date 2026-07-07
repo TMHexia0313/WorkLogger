@@ -497,7 +497,12 @@ public partial class MainWindow : Window
             return;
         }
         // 未終了エントリあり: リカバリダイアログ表示
-        var dialog = new RecoveryDialog(state)
+        var viewModel = new RecoveryViewModel(
+            businessInfo: FormatBusinessInfo(state),
+            workInfo: FormatWorkInfo(state),
+            savedAt: FormatSavedAt(state));
+
+        var dialog = new RecoveryDialog(viewModel)
         {
             Owner = this
         };
@@ -515,7 +520,9 @@ public partial class MainWindow : Window
         }
 
         // ユーザーの選択に応じたリカバリ処理を実行
-        await _recoveryService.ExecuteAsync(state, dialog.SelectedChoice);
+        // Phase 2.3-4: 結果取得は ViewModel 経由
+        await _recoveryService.ExecuteAsync(state, dialog.ViewModel.SelectedChoice);
+
     }
 
     /// <summary>
@@ -618,6 +625,41 @@ public partial class MainWindow : Window
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+    /// <summary>
+    /// リカバリダイアログ用の業務情報表示文字列を生成する (Phase 2.3-4)。
+    /// </summary>
+    private static string FormatBusinessInfo(CurrentEntryState state)
+    {
+        if (state.BusinessEntry is null)
+        {
+            return "業務: (なし)";
+        }
+
+        var start = state.BusinessEntry.StartTime;
+        return $"業務: {start:yyyy-MM-dd HH:mm} 開始";
+    }
+
+    /// <summary>
+    /// リカバリダイアログ用の作業情報表示文字列を生成する (Phase 2.3-4)。
+    /// </summary>
+    private static string FormatWorkInfo(CurrentEntryState state)
+    {
+        if (state.WorkEntry is null)
+        {
+            return "作業: (なし)";
+        }
+
+        var work = state.WorkEntry;
+        return $"作業: {work.Description} ({work.StartTime:HH:mm} 開始)";
+    }
+
+    /// <summary>
+    /// リカバリダイアログ用の最終保存時刻表示文字列を生成する (Phase 2.3-4)。
+    /// </summary>
+    private static string FormatSavedAt(CurrentEntryState state)
+    {
+        return $"最終保存: {state.SavedAt:yyyy-MM-dd HH:mm:ss}";
     }
 
 }

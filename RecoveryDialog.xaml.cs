@@ -1,109 +1,92 @@
 ﻿using System.ComponentModel;
 using System.Windows;
-using WorkLogger.Models;
+using WorkLogger.ViewModels;
 
 namespace WorkLogger;
 
 /// <summary>
-/// 未終了エントリ検出時のリカバリダイアログ。
+/// 起動時リカバリダイアログ (Phase 2.3-4 で MVVM 化)。
 /// </summary>
 /// <remarks>
 /// <para>
-/// 4 択のリカバリ選択肢をユーザーに提示する (ADR-0017)。
-/// キャンセル・閉じるボタンは無効 (必ず 4 択のいずれかを選択させる)。
+/// Phase 1 (S9-5) では 100 行超のコードビハインドで
+/// 4 択の RadioButton 判定・破棄確認・× ボタン block を実装していた。
+/// Phase 2.3-4 で <see cref="RecoveryViewModel"/> に UI ロジックを集約し、
+/// このコードビハインドは最小化する。
+/// </para>
+/// <para>
+/// 「判断強制 UI」の思想は継続:
+/// - キャンセルボタンなし
+/// - × ボタン block (Window.Closing で無効化)
+/// - 必ず 4 択のいずれかを選んで OK
 /// </para>
 /// </remarks>
 public partial class RecoveryDialog : Window
 {
-    /// <summary>ユーザーが選択したリカバリ方法。</summary>
-    public RecoveryChoice SelectedChoice { get; private set; } = RecoveryChoice.EndAtSavedTime;
+    /// <summary>この Dialog の ViewModel (呼び出し元が結果を取得する用)。</summary>
+    public RecoveryViewModel ViewModel { get; }
 
-    /// <summary>OK ボタン押下フラグ (Closing イベントで判定用)。</summary>
-    private bool _okConfirmed = false;
+    /// <summary>OK ボタンで正常に閉じたか (× ボタン block 用フラグ)。</summary>
+    private bool _closedByOk;
 
-    public RecoveryDialog(CurrentEntryState state)
+    public RecoveryDialog(RecoveryViewModel viewModel)
     {
         InitializeComponent();
-        DisplayStateInfo(state);
-    }
+        ViewModel = viewModel;
+        DataContext = viewModel;
 
-    private void DisplayStateInfo(CurrentEntryState state)
-    {
-        // 業務情報
-        if (state.BusinessEntry is not null)
-        {
-            var start = state.BusinessEntry.StartTime;
-            businessInfoText.Text = $"進行中の業務: {start:yyyy-MM-dd HH:mm} 開始";
-        }
-        else
-        {
-            businessInfoText.Text = "進行中の業務: (なし)";
-        }
+        // ViewModel からの「閉じる」要求を購読 (疎結合)
+        viewModel.RequestClose += HandleRequestClose;
 
-        // 作業情報
-        if (state.WorkEntry is not null)
-        {
-            var work = state.WorkEntry;
-            workInfoText.Text = $"進行中の作業: {work.Description ?? "(内容なし)"} ({work.StartTime:HH:mm} 開始)";
-        }
-        else
-        {
-            workInfoText.Text = "進行中の作業: (なし)";
-        }
-
-        savedAtInfoText.Text = $"最終保存: {state.SavedAt:yyyy-MM-dd HH:mm:ss}";
-    }
-
-    private void OkButton_Click(object sender, RoutedEventArgs e)
-    {
-        // 選択されたラジオボタンから RecoveryChoice を決定
-        if (endAtSavedTimeRadio.IsChecked == true)
-        {
-            SelectedChoice = RecoveryChoice.EndAtSavedTime;
-        }
-        else if (endAtNowRadio.IsChecked == true)
-        {
-            SelectedChoice = RecoveryChoice.EndAtNow;
-        }
-        else if (restoreRadio.IsChecked == true)
-        {
-            SelectedChoice = RecoveryChoice.Restore;
-        }
-        else if (discardRadio.IsChecked == true)
-        {
-            // 破棄の場合は追加確認
-            var confirmResult = MessageBox.Show(
-                "本当に記録を破棄しますか？\n\nこの操作は取り消せません。",
-                "破棄の確認",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-
-            if (confirmResult != MessageBoxResult.Yes)
-            {
-                return;  // ダイアログは開いたまま
-            }
-            SelectedChoice = RecoveryChoice.Discard;
-        }
-
-        _okConfirmed = true;
-        DialogResult = true;
+        // ViewModel からの「破棄確認」要求を購読
+        // View 側で MessageBox を表示し、bool を返す
+        viewModel.ConfirmDiscardRequested += HandleConfirmDiscardRequested;
     }
 
     /// <summary>
-    /// Window の閉じる操作 (× ボタン、Alt+F4) をブロックする。
-    /// OK ボタン以外での終了を許可しない。
+    /// ViewModel から <see cref="RecoveryViewModel.RequestClose"/> イベントで
+    /// 「閉じる」通知を受けた時のハンドラ。
+    /// </summary>
+    private void HandleRequestClose(bool dialogResult)
+    {
+        _closedByOk = dialogResult;
+        DialogResult = dialogResult;
+        Close();
+    }
+
+    /// <summary>
+    /// ViewModel から <see cref="RecoveryViewModel.ConfirmDiscardRequested"/> イベントで
+    /// 破棄確認要求を受けた時のハンドラ。
+    /// MessageBox を表示し、ユーザーの回答を返す。
+    /// </summary>
+    /// <returns>ユーザーが「はい」を選んだら true、それ以外は false。</returns>
+    private bool HandleConfirmDiscardRequested()
+    {
+        var result = MessageBox.Show(
+            "本当に記録を破棄しますか？\n\nこの操作は取り消せません。",
+            "破棄の確認",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+
+        return result == MessageBoxResult.Yes;
+    }
+
+    /// <summary>
+    /// × ボタンや Alt+F4 での閉じる操作をブロックする。
+    /// OK ボタン経由でのみ閉じられる (判断強制 UI)。
     /// </summary>
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (!_okConfirmed)
+        if (!_closedByOk)
         {
+            // × ボタン等での閉じる操作をキャンセル
+            e.Cancel = true;
             MessageBox.Show(
-                "リカバリ処理を選択してください。\n必ずいずれかの選択肢を選び「OK」を押してください。",
-                "選択が必要です",
+                "リカバリ処理の選択が必要です。\n\nいずれかの選択肢を選び「OK」を押してください。",
+                "選択が必要",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
-            e.Cancel = true;  // 閉じるをキャンセル
         }
     }
 }
