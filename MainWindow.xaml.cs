@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     /// <summary>プロジェクトマスタ一覧 (作業開始ダイアログで使用予定)。</summary>
     private IReadOnlyList<ProjectMaster> _projects = Array.Empty<ProjectMaster>();
 
+    private SummaryService? _summaryService;   // ← ★ 追加
+
     private CurrentEntryJsonStorage? _currentEntryStorage;
 
 
@@ -94,6 +96,11 @@ public partial class MainWindow : Window
             _tracker = new TimeTracker(_storage, _currentEntryStorage);
             _recoveryService = new RecoveryService(_storage, _currentEntryStorage, _tracker);
 
+
+            // ★ 追加: SummaryService 初期化
+            _summaryService = new SummaryService(_storage, _projectRepo);
+
+
             //await CheckAndHandleRecoveryAsync();
 
             // タイマー初期化 (Start/Stop は UpdateStateDisplay で制御)
@@ -114,6 +121,11 @@ public partial class MainWindow : Window
             // 5. 履歴表示 (S6-6 で実データ版に置き換え予定)
             await LoadTodayHistoryAsync();
             UpdateStateDisplay();
+
+
+            // ★ 追加: Phase 2.2 集計動作確認 (一時テスト、次回削除予定)
+            await TestSummaryServiceAsync();
+
 
             // 初期化成功のフィードバック (デバッグ用、後で削除)
             System.Diagnostics.Debug.WriteLine(
@@ -570,4 +582,68 @@ public partial class MainWindow : Window
         System.Diagnostics.Debug.WriteLine(
             $"[MainWindow] 業務日跨ぎ処理: {dialog.SelectedChoice}");
     }
+
+    /// <summary>
+    /// SummaryService の動作確認 (Phase 2.2-4、動作確認後に削除予定)。
+    /// </summary>
+    /// <remarks>
+    /// 今月の集計を計算して "出力" ウィンドウにダンプする。
+    /// </remarks>
+    private async Task TestSummaryServiceAsync()
+    {
+        if (_summaryService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // 今月の期間を計算
+            var now = DateTimeOffset.Now;
+            var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, now.Offset);
+            var monthEnd = monthStart.AddMonths(1).AddSeconds(-1);
+
+            System.Diagnostics.Debug.WriteLine("[SummaryService テスト] 集計開始");
+            System.Diagnostics.Debug.WriteLine(
+                $"[SummaryService テスト] 期間: {monthStart:yyyy-MM-dd HH:mm} 〜 {monthEnd:yyyy-MM-dd HH:mm}");
+
+            // 集計実行
+            var summary = await _summaryService.SummarizeAsync(monthStart, monthEnd);
+
+            // 結果ダンプ
+            System.Diagnostics.Debug.WriteLine("");
+            System.Diagnostics.Debug.WriteLine("=== 集計結果 ===");
+            System.Diagnostics.Debug.WriteLine(
+                $"作業時間合計: {summary.TotalWorkHours:F2}h ({summary.TotalWorkEntryCount} 件)");
+            System.Diagnostics.Debug.WriteLine(
+                $"業務時間合計: {summary.TotalBusinessHours:F2}h");
+            System.Diagnostics.Debug.WriteLine(
+                $"業務中の空白時間: {summary.GapHours:F2}h");
+            System.Diagnostics.Debug.WriteLine(
+                $"スキップされたエントリ数: {summary.SkippedEntryCount}");
+
+            System.Diagnostics.Debug.WriteLine("");
+            System.Diagnostics.Debug.WriteLine("=== プロジェクト別 ===");
+            foreach (var project in summary.ProjectSummaries)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"[{project.ProjectDisplayName}] {project.TotalHours:F2}h ({project.EntryCount} 件)");
+
+                foreach (var activity in project.ActivitySummaries)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"    - {activity.ActivityCategory}: {activity.TotalHours:F2}h ({activity.EntryCount} 件)");
+                }
+            }
+
+            System.Diagnostics.Debug.WriteLine("");
+            System.Diagnostics.Debug.WriteLine("[SummaryService テスト] 集計完了");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(
+                $"[SummaryService テスト] 例外発生: {ex.GetType().Name} - {ex.Message}");
+        }
+    }
+
 }
