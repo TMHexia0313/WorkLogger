@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using WorkLogger.Models;
 using WorkLogger.Services;
+using WorkLogger.ViewModels;   // ← ★追加
 
 
 namespace WorkLogger;
@@ -345,33 +346,37 @@ public partial class MainWindow : Window
     /// </remarks>
     private async void StartTaskButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_tracker is null)
+        if (_tracker is null || _projects is null || _projects.Count == 0)
         {
+            MessageBox.Show(
+                "プロジェクトマスタが読み込まれていません。",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
             return;
         }
 
         try
         {
-            // ダイアログを開いて入力を取得
-            var dialog = new TaskStartDialog(_projects)
+            // ★ Phase 2.3-3: MVVM 化に伴い、ViewModel 経由で Dialog を生成
+            var viewModel = new TaskStartViewModel(_projects);
+            var dialog = new TaskStartDialog(viewModel)
             {
                 Owner = this
             };
 
-            var result = dialog.ShowDialog();
-            if (result != true)
+            if (dialog.ShowDialog() != true)
             {
-                // キャンセル or 閉じられた
                 return;
             }
 
-            // ★ ダイアログの入力値を TimeTracker に渡す
+            // ★ Phase 2.3-3: 結果取得は ViewModel 経由
             await _tracker.StartTaskAsync(
-                description: dialog.InputDescription,
-                projectId: dialog.SelectedProjectId,
-                activityCategory: dialog.SelectedActivityCategory,
-                redmineIssueId: dialog.InputRedmineIssueId,
-                notes: dialog.InputNotes);
+                description: dialog.ViewModel.OutputDescription,
+                projectId: dialog.ViewModel.SelectedProjectId,
+                activityCategory: dialog.ViewModel.SelectedActivityCategory,
+                redmineIssueId: dialog.ViewModel.OutputRedmineIssueId,
+                notes: dialog.ViewModel.OutputNotes);
 
             UpdateStateDisplay();
         }

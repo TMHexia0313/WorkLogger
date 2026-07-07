@@ -1,163 +1,49 @@
-﻿using System.Collections.Generic;
-using System.Windows;
-using System.Windows.Controls;
-using WorkLogger.Models;
+﻿using System.Windows;
+using WorkLogger.ViewModels;
 
 namespace WorkLogger;
 
 /// <summary>
-/// 作業開始時の入力ダイアログ。
+/// 作業開始ダイアログ (Phase 2.3-3 で MVVM 化)。
 /// </summary>
+/// <remarks>
+/// <para>
+/// Phase 2.2 までは 130 行超のコードビハインドで
+/// バリデーション・入力値管理・イベントハンドラを実装していた。
+/// Phase 2.3-3 で <see cref="TaskStartViewModel"/> に UI ロジックを集約し、
+/// このコードビハインドは最小化 (DataContext 設定 + ライフサイクル管理のみ)。
+/// </para>
+/// <para>
+/// 呼び出し元 (MainWindow) は <see cref="ViewModel"/> プロパティ経由で
+/// 入力結果 (SelectedProjectId, OutputDescription 等) を取得する。
+/// </para>
+/// </remarks>
 public partial class TaskStartDialog : Window
 {
-    private readonly IReadOnlyList<ProjectMaster> _projects;
+    /// <summary>この Dialog の ViewModel (呼び出し元が結果を取得する用)。</summary>
+    public TaskStartViewModel ViewModel { get; }
 
-    /// <summary>選択されたプロジェクトのID。</summary>
-    public string SelectedProjectId { get; private set; } = "";
-
-    /// <summary>選択された作業分類。</summary>
-    public string SelectedActivityCategory { get; private set; } = "";
-
-    /// <summary>入力された作業内容。</summary>
-    public string InputDescription { get; private set; } = "";
-
-    /// <summary>入力された Redmine チケット番号 (任意)。空文字なら null 扱い。</summary>
-    public string? InputRedmineIssueId { get; private set; }
-
-    /// <summary>入力されたメモ (任意)。空文字なら null 扱い。</summary>
-    public string? InputNotes { get; private set; }
-
-
-    public TaskStartDialog(IReadOnlyList<ProjectMaster> projects)
+    public TaskStartDialog(TaskStartViewModel viewModel)
     {
         InitializeComponent();
-        _projects = projects;
+        ViewModel = viewModel;
+        DataContext = viewModel;
 
-        // プロジェクトリストを ComboBox に流し込む
-        projectComboBox.ItemsSource = _projects;
+        // ViewModel からの「閉じる」要求を購読 (疎結合)
+        viewModel.RequestClose += HandleRequestClose;
 
-        // 最初のプロジェクトを初期選択 (SelectionChanged が発火して作業分類も設定される)
-        if (_projects.Count > 0)
-        {
-            projectComboBox.SelectedIndex = 0;
-        }
+        // 初期フォーカス (作業内容 TextBox に)
         Loaded += (s, e) => descriptionTextBox.Focus();
     }
 
     /// <summary>
-    /// プロジェクト選択変更時: 対応する作業分類を作業分類 ComboBox に流し込む。
+    /// ViewModel から <see cref="TaskStartViewModel.RequestClose"/> イベントで
+    /// 「閉じる」通知を受けた時のハンドラ。
     /// </summary>
-    private void ProjectComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <param name="dialogResult">DialogResult (true=OK, false=Cancel)。</param>
+    private void HandleRequestClose(bool dialogResult)
     {
-        if (projectComboBox.SelectedItem is ProjectMaster selectedProject)
-        {
-            activityComboBox.ItemsSource = selectedProject.Activities;
-            if (selectedProject.Activities.Count > 0)
-            {
-                activityComboBox.SelectedIndex = 0;
-            }
-        }
-    }
-
-    private void OkButton_Click(object sender, RoutedEventArgs e)
-    {
-        // ─── バリデーション ───
-
-        // プロジェクト未選択チェック (通常起きないが念のため)
-        if (projectComboBox.SelectedItem is not ProjectMaster selectedProject)
-        {
-            MessageBox.Show(
-                "プロジェクトを選択してください。",
-                "入力エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            projectComboBox.Focus();
-            return;
-        }
-
-        // 作業分類未選択チェック
-        if (activityComboBox.SelectedItem is not string selectedActivity)
-        {
-            MessageBox.Show(
-                "作業分類を選択してください。",
-                "入力エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            activityComboBox.Focus();
-            return;
-        }
-
-        // 作業内容必須チェック
-        if (string.IsNullOrWhiteSpace(descriptionTextBox.Text))
-        {
-            ShowValidationError(descriptionTextBox, descriptionErrorText);
-            return;
-
-        }
-
-        // ─── 入力値を公開プロパティに保存 ───
-
-        SelectedProjectId = selectedProject.Id;
-        SelectedActivityCategory = selectedActivity;
-        InputDescription = descriptionTextBox.Text.Trim();
-
-        // 任意項目: 空文字は null に正規化
-        InputRedmineIssueId = string.IsNullOrWhiteSpace(redmineIssueIdTextBox.Text)
-            ? null
-            : redmineIssueIdTextBox.Text.Trim();
-
-        InputNotes = string.IsNullOrWhiteSpace(notesTextBox.Text)
-            ? null
-            : notesTextBox.Text.Trim();
-
-        // ─── ダイアログを閉じる ───
-        DialogResult = true;
-    }
-
-    /// <summary>
-    /// バリデーションエラーの視覚的フィードバックを表示する (Phase 2.1)。
-    /// </summary>
-    /// <param name="textBox">エラーが発生した TextBox。</param>
-    /// <param name="errorText">エラーメッセージを表示する TextBlock。</param>
-    private void ShowValidationError(System.Windows.Controls.TextBox textBox, System.Windows.Controls.TextBlock errorText)
-    {
-        // TextBox に赤枠を追加
-        textBox.BorderBrush = System.Windows.Media.Brushes.Red;
-        textBox.BorderThickness = new System.Windows.Thickness(2);
-
-        // エラーメッセージ表示
-        errorText.Visibility = System.Windows.Visibility.Visible;
-
-        // フォーカスを戻す
-        textBox.Focus();
-    }
-
-    /// <summary>
-    /// バリデーションエラーの視覚的フィードバックを解除する。
-    /// </summary>
-    private void ClearValidationError(System.Windows.Controls.TextBox textBox, System.Windows.Controls.TextBlock errorText)
-    {
-        // TextBox の枠をデフォルトに戻す (null にすると WPF のデフォルトスタイル)
-        textBox.ClearValue(System.Windows.Controls.TextBox.BorderBrushProperty);
-        textBox.ClearValue(System.Windows.Controls.TextBox.BorderThicknessProperty);
-
-        // エラーメッセージ非表示
-        errorText.Visibility = System.Windows.Visibility.Collapsed;
-    }
-
-    /// <summary>
-    /// 作業内容 TextBox のテキスト変更時: エラー表示を即座に解除。
-    /// </summary>
-    private void DescriptionTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(descriptionTextBox.Text))
-        {
-            ClearValidationError(descriptionTextBox, descriptionErrorText);
-        }
-    }
-
-    private void CancelButton_Click(object sender, RoutedEventArgs e)
-    {
-        DialogResult = false;
+        DialogResult = dialogResult;
+        Close();
     }
 }

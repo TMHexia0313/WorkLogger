@@ -18,70 +18,59 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 入力欄エリア -->
+        <!-- 入力エリア -->
         <StackPanel Grid.Row="0">
-            <TextBlock Text="プロジェクト:"
-                   Margin="0,0,0,3"
-                   FontWeight="Bold" />
-            <ComboBox x:Name="projectComboBox"
-                  DisplayMemberPath="DisplayName"
-                  SelectionChanged="ProjectComboBox_SelectionChanged"
-                  Height="30"
-                  Margin="0,0,0,15" />
 
-            <TextBlock Text="作業分類:"
-                   Margin="0,0,0,3"
-                   FontWeight="Bold" />
-            <ComboBox x:Name="activityComboBox"
-                  Height="30"
-                  Margin="0,0,0,15" />
+            <!-- プロジェクト -->
+            <TextBlock Text="プロジェクト:" FontWeight="Bold" Margin="0,0,0,3" />
+            <ComboBox ItemsSource="{Binding Projects}"
+                      SelectedItem="{Binding SelectedProject}"
+                      DisplayMemberPath="DisplayName"
+                      Margin="0,0,0,10" />
 
-            <!-- 他の入力欄 (作業内容、Redmine、メモ) は S7-4 で追加予定 -->
-            <TextBlock Text="作業内容:"           
-                       Margin="0,0,0,3"           
-                       FontWeight="Bold" />
-            <TextBox x:Name="descriptionTextBox"         
-                       Height="30"         
-                       Margin="0,0,0,3"         
-                       TextChanged="DescriptionTextBox_TextChanged" />
-            <TextBlock x:Name="descriptionErrorText"           
-                         Text="※作業内容は必須です"
-                         Foreground="Red"
-                         FontSize="11"
-                         Visibility="Collapsed"
-                         Margin="0,0,0,10" />
-            <TextBlock Text="Redmine チケット番号 (任意):"
-                Margin="0,0,0,3" />
-            <TextBox x:Name="redmineIssueIdTextBox"
-                Height="30"
-                Margin="0,0,0,15" />
+            <!-- 作業分類 -->
+            <TextBlock Text="作業分類:" FontWeight="Bold" Margin="0,0,0,3" />
+            <ComboBox ItemsSource="{Binding Activities}"
+                      SelectedItem="{Binding SelectedActivityCategory}"
+                      Margin="0,0,0,10" />
 
-            <TextBlock Text="メモ (任意):"
-                Margin="0,0,0,3" />
-            <TextBox x:Name="notesTextBox"
-                Height="60"
-                AcceptsReturn="True"
-                TextWrapping="Wrap"
-                VerticalScrollBarVisibility="Auto"
-                Margin="0,0,0,0" />
+            <!-- 作業内容 (必須) -->
+            <TextBlock Text="作業内容 (必須):" FontWeight="Bold" Margin="0,0,0,3" />
+            <TextBox x:Name="descriptionTextBox"
+                     Text="{Binding InputDescription, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,10" />
+
+            <!-- Redmine チケット番号 -->
+            <TextBlock Text="Redmine チケット番号 (任意):" Margin="0,0,0,3" />
+            <TextBox Text="{Binding InputRedmineIssueId, UpdateSourceTrigger=PropertyChanged}"
+                     Margin="0,0,0,10" />
+
+            <!-- メモ -->
+            <TextBlock Text="メモ (任意):" Margin="0,0,0,3" />
+            <TextBox Text="{Binding InputNotes, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     Height="80"
+                     VerticalScrollBarVisibility="Auto"
+                     Margin="0,0,0,10" />
+
         </StackPanel>
 
-        <!-- OK / キャンセル ボタン -->
+        <!-- ボタンエリア -->
         <StackPanel Grid.Row="1"
-                Orientation="Horizontal"
-                HorizontalAlignment="Right"
-                Margin="0,15,0,0">
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right">
             <Button Content="キャンセル"
-                Width="100"
-                Height="30"
-                Margin="0,0,10,0"
-                IsCancel="True"
-                Click="CancelButton_Click" />
+                    Width="90"
+                    Height="30"
+                    Margin="0,0,10,0"
+                    IsCancel="True"
+                    Command="{Binding CancelCommand}" />
             <Button Content="開始"
-                Width="100"
-                Height="30"
-                IsDefault="True"
-                Click="OkButton_Click" />
+                    Width="90"
+                    Height="30"
+                    IsDefault="True"
+                    Command="{Binding OkCommand}" />
         </StackPanel>
     </Grid>
 </Window>
