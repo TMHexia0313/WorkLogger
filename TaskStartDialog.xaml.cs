@@ -90,13 +90,9 @@ public partial class TaskStartDialog : Window
         // 作業内容必須チェック
         if (string.IsNullOrWhiteSpace(descriptionTextBox.Text))
         {
-            MessageBox.Show(
-                "作業内容を入力してください。",
-                "入力エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            descriptionTextBox.Focus();
+            ShowValidationError(descriptionTextBox, descriptionErrorText);
             return;
+
         }
 
         // ─── 入力値を公開プロパティに保存 ───
@@ -116,6 +112,48 @@ public partial class TaskStartDialog : Window
 
         // ─── ダイアログを閉じる ───
         DialogResult = true;
+    }
+
+    /// <summary>
+    /// バリデーションエラーの視覚的フィードバックを表示する (Phase 2.1)。
+    /// </summary>
+    /// <param name="textBox">エラーが発生した TextBox。</param>
+    /// <param name="errorText">エラーメッセージを表示する TextBlock。</param>
+    private void ShowValidationError(System.Windows.Controls.TextBox textBox, System.Windows.Controls.TextBlock errorText)
+    {
+        // TextBox に赤枠を追加
+        textBox.BorderBrush = System.Windows.Media.Brushes.Red;
+        textBox.BorderThickness = new System.Windows.Thickness(2);
+
+        // エラーメッセージ表示
+        errorText.Visibility = System.Windows.Visibility.Visible;
+
+        // フォーカスを戻す
+        textBox.Focus();
+    }
+
+    /// <summary>
+    /// バリデーションエラーの視覚的フィードバックを解除する。
+    /// </summary>
+    private void ClearValidationError(System.Windows.Controls.TextBox textBox, System.Windows.Controls.TextBlock errorText)
+    {
+        // TextBox の枠をデフォルトに戻す (null にすると WPF のデフォルトスタイル)
+        textBox.ClearValue(System.Windows.Controls.TextBox.BorderBrushProperty);
+        textBox.ClearValue(System.Windows.Controls.TextBox.BorderThicknessProperty);
+
+        // エラーメッセージ非表示
+        errorText.Visibility = System.Windows.Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 作業内容 TextBox のテキスト変更時: エラー表示を即座に解除。
+    /// </summary>
+    private void DescriptionTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(descriptionTextBox.Text))
+        {
+            ClearValidationError(descriptionTextBox, descriptionErrorText);
+        }
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

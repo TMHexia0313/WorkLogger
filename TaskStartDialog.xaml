@@ -37,13 +37,19 @@
                   Margin="0,0,0,15" />
 
             <!-- 他の入力欄 (作業内容、Redmine、メモ) は S7-4 で追加予定 -->
-            <TextBlock Text="作業内容:"
-                Margin="0,0,0,3"
-                FontWeight="Bold" />
-            <TextBox x:Name="descriptionTextBox"
-                Height="30"
-                Margin="0,0,0,15" />
-
+            <TextBlock Text="作業内容:"           
+                       Margin="0,0,0,3"           
+                       FontWeight="Bold" />
+            <TextBox x:Name="descriptionTextBox"         
+                       Height="30"         
+                       Margin="0,0,0,3"         
+                       TextChanged="DescriptionTextBox_TextChanged" />
+            <TextBlock x:Name="descriptionErrorText"           
+                         Text="※作業内容は必須です"
+                         Foreground="Red"
+                         FontSize="11"
+                         Visibility="Collapsed"
+                         Margin="0,0,0,10" />
             <TextBlock Text="Redmine チケット番号 (任意):"
                 Margin="0,0,0,3" />
             <TextBox x:Name="redmineIssueIdTextBox"
