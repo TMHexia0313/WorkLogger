@@ -2730,4 +2730,202 @@ Phase 6-7 の Redmine API 連携時にも "レスポンス構造を確認する"
 
 - なし (Phase 2.3-4 のパターン応用のため)
  
+---*
+## 2026-07-07 (Day 18: Phase 2.3-* - SummaryWindow MVVM リファクタ*
+
+### 学習ゴール
+
+Phase 2.3 のリファクタ* 4 弾として、集計 UI + Excel エクスポートを持つ
+Su*maryW*ndow を MVVM 化する。新概念 (ObservableCol*ection, DataGrid Binding,
+IAsyncRe*ayCommand, partial void* を実装で理解する。
+
+### 理解したこと
+
+#### Obser*ableCollection<T>
+
+**List<T>*との違い**:
+- `List<T>`: 変更通知なし、UI に反*されない
+- `ObservableCollection<T>`: *INotifyCollectionChanged` を実装、要素追加**除で UI 自動更新
+
+**使い方**:
+```csharp
+pub*ic ObservableCollection<ProjectSum*ary> Project*ummaries { get; } = new();
+
+// 更新時*ProjectSummaries.Clear();
+foreach *var p in summary.ProjectSummaries)*{
+    ProjectSummaries.Add(p);
+}
+`*`
+
+**注意**:
+- プロパティは `{ get; }` のみ **etter なし)
+- `Clear` + `Add` で中身を入れ*え (プ*パティ丸ごと差し替えは NG)
+
+#### DataGrid の*Binding パターン
+
+**必須の 2 つの Binding***
+```x*l
+<DataGrid ItemsSource="{Binding *rojectSummaries}"
+          Select*dItem="{Binding SelectedProjectSum*ary}" />
+```
+
+**マスター・ディテール連動**:
+``*csharp
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(SelectedProjectActivities))]
+private Projec*Summary? _selectedProjectSummary;
+*public IReadOnlyList<ActivitySumma*y> SelectedProjectActivities =>
+  * SelectedProjectSummary?.ActivityS*mmaries ?? Array.Empty<ActivitySum*ary>();
+```
+
+**動作の連鎖**:
+1. ユーザーが上の*DataGrid で*択
+2. `SelectedProjectSummary` プロパテ*が変更
+3. `[NotifyPropertyChangedFor(*ameof(*electedProjectActivities))]` の効果
+4* 下の DataGrid が自動更新
+
+**Phase 2.3-3 *プ*ジェクト → 作業分類連動と同じパターン**、応用可能。*
+#### IAsyncRelayCommand と `[Relay*ommand]` の async 版
+
+```csharp
+[RelayCommand]
+private async Task LoadM*nthAsync() { ... }
+```
+
+**Source G*nerator が生成する Command**:
+- `LoadMo*thCommand` プロパティ (*AsyncRelayCommand 型)
+- 実行中は自動的に Ca*Execute が false (*複実行防止)
+
+**XAML**:
+```xml
+<Button C*mmand="{Binding LoadMonthCommand}"*/>
+```
+
+#### part*al void On***Changed の拡張ポイント
+
+**So*rce Generator が partial void を宣言 →*開発者が実装を提供**:
+
+```csharp
+partial vo*d OnSelectedDateChanged(DateTime o*dValue, DateTime newValue)*{
+    if (oldValue.Year == newValu*.Year && oldValue.Month == newValu*.Month)
+        return;
+    _ = Lo*dMonthAsync*);  // fire and forget
+}
+```
+
+**動作**:
+1. `SelectedDate = newValue;` *行
+2. Source Generator の setter が `*nSelectedDateChanged(old, new)` を自*呼び出し
+3. カ*タムロジックが実行される
+
+**Java Getter/Setter*アナ*ジーの真髄**: 属性で*動生成された setter に、
+partial method で拡*ポイントを追加できる*
+
+#### fire and forget パターン (_ = L*adMonthAsync())
+
+**partial void は同*メソッド**、async にできない → `_ = ...` で T*sk を discard。
+
+**Ph*se 1 (S9-3) で学んだパターンの再演**。
+
+#### RequestSaveFileName / Req*estOpenFile の 2 段階イ*ント
+
+**Phase 2.3-4 の Func<bool> の応用*戻り値付* 2 段階**:
+
+```csharp
+public event F*nc<string, string?>? RequestSaveFi*eName;  // 保存先を取得
+public event Fun*<string* bool>? RequestOpenFile;          */ 開くか確認
+
+[RelayCommand]
+private as*nc Task ExportEx*elAsync()
+{
+    var filePath = Req*estSaveFileName?.Invoke(defaultFil*Name);
+    if (string.IsNullOrEmpt*(fil*Path)) return;
+    
+    // Excel 生*
+    await _excelExportService.Exp*rtAsync(...);
+    
+    var shouldO*en = RequestOpenFile*.Invoke(filePath) ?? false;
+    if*(shouldOpen) { Process.Start(...);*}
+}
+```
+
+**View 側の*装**:
+```csharp
+viewModel.RequestSa*eFileName += HandleRequestSaveFile*ame;  // SaveF*leDialog
+viewModel.RequestOpenFile*+= HandleRequestOpenFile;         *// MessageBox
+```
+
+**MVVM の疎結合*** ViewModel は SaveFileDialog も Mess*geBox も知らない。
+View が View 固有の関心*を担当。
+
+### 詰まったこと
+
+#### 想*外 1: Run.Text の TwoWay 例外
+
+**症状**:*```
+System.InvalidOperationExcepti*n:
+TwoWay または*OneWayToSource バインドは、型 'SummaryRes*lt' の
+読み取*専用プロパティ 'TotalWorkHours' では動作できません*
+```
+
+**原因**: `<Run>` タ*の `Text` プロパティは、TextBlock の Text と**
+**デフォルトで Mode=TwoWay**。計算プロパティ (g*t の*) に書き込もうとして例外。
+
+**対処**:
+```xml*<Run Text="{Binding CurrentSummary*TotalWorkHours, Mode=OneWay, ...}"*/>
+```
+
+**教訓**: 読み取り専*プロパティを Binding する時は Mode=OneWay を明*。
+
+#### 想定外 2: Excel ボタン動*グレーアウト
+
+**症状**: 集計完了後も Excel ボタンがグ*ーアウトの*ま。
+
+**原因**: `_currentSummary` に `[*otifyCanExecuteChangedFor(nameof(E*portExcelCommand))]`*属性が付いてなかった (前セッション*了時のコミット漏れ)。
+
+**対処**:
+```csharp
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(HasSummary))]
+[NotifyCanExecuteChangedFor(nameof(ExportExcelCommand))]  // ← *これを追加
+private SummaryResult? _curr*ntSummary;
+```
+
+**教訓**: `[RelayCom*and(*anExecute = ...)]` を使う時は、関連プロパティに
+*[NotifyC*nExecuteChangedFor]` を必ず追加。
+
+### V*ew のコード削減
+
+**Before (Phase 2.2 段階 * + 段階 3)**: SummaryWindow.xaml.cs * 200-250 行
+**After (Phase 2.3*6)**: 約 70 行
+
+**削減されたもの**:
+- 月切り替え*ジック (Command 化)
+- DataGrid の Selec*ionChanged (*electedItem Binding)
+- サマリ数値の手動更新 *Binding)
+- Excel エクスポートロ*ック (Command 化 + イベント経由)
+- SaveFile*ialog の直接呼び出し (R*questSaveFileName イベント)
+
+**残ったもの (*iew 固有の関心)**:
+- DataContext 設定
+- R*questS*veFileName 購読 (SaveFileDialog)
+- R*questOpenFile 購読 (MessageBox)
+- Lo*ded 時*初回集計
+- 閉じるボタン (View 固有、Command 化しな*)
+
+### Phase *.3 の進捗
+
+- ✅ 2.3-1〜5: D*alog 3 つ + 準備 + 座学 完了
+- ✅ 2.3-6: S*mmaryWindow * 今回
+- ⬜ 2.3-7: MainWindow (集大成*DispatcherTimer の MVVM 化*む)
+- ⬜ 2.3-8: HistoryDisplayItem 廃* + I*alueConverter
+
+**6/8 段階完了、Phase 2.* の終盤へ**。
+
+### 参考リン*
+
+- Microsoft Learn (ObservableCol*ection): https://learn.microsoft.c*m/ja-jp/dotnet/api/system*collections.objectmodel.observable*ollection-1
+- Microsoft Learn (Bin*ing.Mode): https://learn*microsoft.com/ja-jp/dotnet/api/sys*em.windows.data.binding.mode
+- Com*unityToolkit.Mvvm (partial*method): https://learn.microsoft.c*m/ja-jp/dotnet/communitytoolkit/mv*m/generators*observableproperty
+
 ---
