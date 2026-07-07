@@ -1847,3 +1847,221 @@ if (entry.EndTime is null)
 - Microsoft Learn (タプル): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/builtin-types/value-tuples
 
 ---
+
+## 2026-07-07 (Day 13: Phase 2.2 段階 2 - SummaryWindow UI + DatePicker UX 改善)
+
+### 学習ゴール
+
+Phase 2.2 段階 2 として、SummaryWindow を実装し、集計結果を DataGrid で表示する。
+メニューバーからの起動、期間切り替え、プロジェクト→作業分類の連動選択を実現する。
+さらに DatePicker を追加して任意月へのジャンプを可能にする。
+
+### 理解したこと
+
+#### DataGrid の基本
+
+**WPF 標準の表形式データ表示コントロール**。Excel のようなグリッド表示。
+
+**基本パターン**:
+```xml
+<DataGrid ItemsSource="{Binding SummaryItems}"
+          AutoGenerateColumns="False"
+          IsReadOnly="True"
+          SelectionMode="Single">
+    <DataGrid.Columns>
+        <DataGridTextColumn Header="プロジェクト"
+                            Binding="{Binding ProjectDisplayName}"
+                            Width="*" />
+        <DataGridTextColumn H*ader="時間 (h)"
+                    *       Binding="{Binding TotalHour*, StringFormat=F2}"
+              *             Width="100" />
+    </*ataGrid.Columns>
+</DataGrid>
+```
+
+**読み取り*用の集計表示**に必要な属性:
+- `AutoGenerateCol*mns="False"`* 明示的に列定義
+- `CanUserAddRows="False"**/ `CanUserDeleteRows="False"`: 編集禁*
+- `IsReadOnly="True"`: セル編*禁止
+- `SelectionMode="Single"`: 単一選*
+- `HeadersVisibility="Column*`: 列ヘッダのみ
+- `GridLinesVisibility="*orizontal"`: 横罫線のみ
+- `Altern*tingRowBackground="#F5F5F5"`: 縞々表示*
+#### StringFormat による*式指定
+
+```xml
+Binding="{Binding Tota*Hours, StringFormat=F2}"
+```
+
+-*`F2`: 小数点 2 桁（例: 1.5 → 1.50）
+
+####**の書式カスタマイズ (ElementStyle)
+
+```xml
+<*ataGridTextColumn*Header="時間 (h)"
+                  * Binding="{Binding TotalHours, Str*ngFormat=F2}"
+                    *idth="100">
+    <DataGridTextColum*.El*mentStyle>
+        <Style TargetTy*e="TextBlock">
+            <Setter*Property="HorizontalAlignment" Val*e="Right"*/>
+        </Style>
+    </DataGrid*extColumn.ElementStyle>
+</DataGrid*extColumn>
+```
+
+数値列は右寄せ* Excel の慣習。
+
+#### メニューバー (Menu / M*nuItem)
+
+```xml
+<Menu>
+    <MenuIt*m*Header="ファイル(_F)">
+        <MenuIt*m Header="集計を表示(_S)" Click="ShowSu*maryMenu*tem_Click">
+            <MenuItem.*con>
+                <TextBlock Te*t="&#xE9F*;"
+                           Font*amily="Segoe MD*2 Assets"
+                        *  FontSize="14"
+                  *        Foreground="DarkBlue" />
+ *          </MenuItem.Icon>
+       *</MenuIt*m>
+        <Separator />
+        <*enuItem Header="終了(_X)" Click="Exi*MenuItem_Click" />
+    </MenuItem>*</Menu>
+```
+
+**ポイント**:
+- `(_F)`: A*t+F でメニュー開閉のショ*トカット
+- `<MenuItem.Icon>`: アイコンフォント*埋め込み可能
+- `<Separ*tor />`: メニュー項目の区切り線
+- Phase 2.1 の*イコン統一思*を継承
+
+#### DatePicker による月選択 UX 改善
+***Phase 2.2 段階 2 での気づき**:*前月/次月ボタンだけだと、1 年前を見るのに 12 回連*が必要。
+
+**DatePicker 追加で解決**:
+```xml*<DatePicker x:*ame="monthDatePicker"
+            *idth="130"
+            SelectedDat*Format="Short"
+            Selecte*DateChanged="M*nthDatePicker_SelectedDateChanged"*/>
+```
+
+**メリット**:
+- ✅ カレンダーポップアップで**的な月選択
+- ✅ テキスト入力で直接ジャンプ（例:*`2025/01/01` → Enter）
+- ✅ WPF 標準、依*ゼ*
+- ✅ 既存の前月/今月/次月ボタンと併用可能
+
+**選*日を月初に変換**:
+```csharp
+var selected * monthDatePicker.SelectedDate.Valu*;
+_currentMonth*= new DateTimeOffset(
+    selected*Year, selected.Month, 1, 0, 0, 0,
+*   _currentMonth.Offset);*```
+
+「日を選んでも、その月の初日として扱う」= 月単*のジャンプが目的。
+
+#### 双方向イベントの循環防止フ*グ
+
+**問題**: DatePicker の `SelectedD*te` をコード側で変更すると `SelectedDateChan*ed` が発火して無限ループの可能性。
+
+**解***: フラグで再帰呼び出しを防ぐ:
+```cs*arp
+private bool _updatingDatePick*r = false;
+
+// コード側からの代入時
+_updatin*DatePicker = true;
+mon*hDatePicker.SelectedDate = _curren*Month.DateTime;
+_updatingDatePicke* = false;
+
+// イベントハンドラで早*リターン
+private async void MonthDateP*cker_SelectedDateChanged(...)
+{
+  * if (_updating*atePicker) return;
+    // ...
+}
+``*
+
+**実務で頻出パターン**: 双方向*イベントを持つ UI では、フラグで循環を止める。
+
+#### as*nc void ラム*式によるイベントハンドラ
+
+```csharp
+Loaded += *sync*(s, e) =>
+{
+    _updatingDatePicke* = true;
+    monthDatePicker.Selec*edDate = _currentMonth.DateTime;
+ *  _updatingDat*Picker = false;
+
+    await Refresh*sync();
+};
+```
+
+**Loaded イベントで初回集計*実行**:
+- コンスト*クタは同期のため await 不可
+- Loaded*は WPF ライフサイクルで UI 描画準備完了後に*火
+- イベントハンドラは async void OK (Day 3*の学び)
+- ラム*式で async を使えば簡潔に書ける
+
+#### 月末の計算パター*
+
+```*sharp
+var from = _currentMonth;   *          // 月初 00:00:00
+var to = *currentMonth.AddMonths(1).A*dSeconds(-1);  // 月末 23:59:59
+```
+***「AddMonths(1) して 1 秒戻す」パターン**:
+-*月末の日数（28, 30, 31）を意識せ*に済む
+- どの月でも正確に*末を計算
+
+#### DataGrid の SelectedItem*と パターンマッチング
+
+```csharp
+private voi* ProjectDataGrid_Selection*hanged(...)
+{
+    if (projectDataG*id.SelectedItem is ProjectSummary *electedProject)
+    {
+        acti*ityDataGrid.*temsSource = selectedProject.Activ*tySummaries;
+        selectedProje*tLabel.Text = $"作業分類別* {selectedProject.ProjectDisplayNa*e}";
+    }
+    else
+    {
+        *ctivityDataGrid.ItemsSource = null*
+        selectedProjectLabel.Text*= "*業分類別 (プロジェクトを選択してください)";
+    }
+}
+`*`
+
+Day 4 で学んだパターンマッチングを DataGrid で*用。
+
+#### マスター・ディテ*ル連動 UI
+
+**2 つの DataGrid でエク*プローラー風 UI**:
+- 上: マ*ター (プロジェクト別)
+- 下: ディテール (選択したプロジェク*の作業分類)
+
+**Phase 2.3 の MVVM リファクタで検***:
+- 現状は SelectionChanged イベントで手動*御 (コードビハインド*
+- MVVM 化後は `SelectedItem` を Bindi*g で自動連動可*
+
+#### 一時テストコードの削除タイミング
+
+**S9-6a の*B*sinessDayCalculator と同じパターン**:
+- 段* 1 完了時: `*estSummaryServiceAsync` で動作確認
+- 段階*2 完了時: 削除、本番の S*mmaryWindow に置き換え
+
+**「独立コンポーネント → *合*→ 一時テスト削除」の 3 段階**が定着。
+
+### 「*いにくさに気づく」姿勢
+
+Phase 1 の「これでいいん*っけ？」（キャンセル削除）、
+Phase 2.1 の「ボタンの上はだ**ぽい」（アイコン統一）、
+Phase 2.2 の「ボタン連打だるい」*D*tePicker 追加）。
+
+**動いた=完成で*わらせない品質意識**が Phase 2 の各*階で発揮された。
+
+### 参考リンク
+
+- Microsoft L*arn (DataGrid): https*//learn.microsoft.com/ja-jp/dotnet*desktop/wpf/controls/datagrid
+- Mi*rosoft Learn (Men*): https://learn.microsoft.com/ja-*p/dotnet/desktop/wpf/controls/menu*overview
+- Microsoft Learn (DatePi*ker): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/controls/datepicker
+
+---
