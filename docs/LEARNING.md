@@ -3491,3 +3491,97 @@ SelectedProject.IsActive (ネストプロパティ) を参照 → 通知が不�
 - Microsoft Learn (DataContext): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/data/data-binding-overview
 
 ---
+
+## 2026-07-07 (Day 23: Phase 3-C - 履歴編集、Phase 3 完成)
+
+### 学習ゴール
+
+Phase 3 の最終段階として、履歴編集 (JSONL 書き換え) を実装。
+追記オンリー原則の扱い、ComboBox 連動、時刻ハイブリッド入力を学ぶ。
+
+### 理解したこと
+
+#### JSONL 全書き換え + バックアップ (ADR-0025)
+
+追記オンリーの例外。書き換え前に .bak バックアップ:
+```csharp
+if (File.Exists(filePath))
+    File.Copy(filePath, filePath + ".bak", overwrite: true);
+await File.WriteAllLinesAsync(filePath, lines, ...);
+```
+
+#### 月次ファイルの他業務日保護
+
+月次ファイルに複数業務日が混在するため、
+対象日以外は読み込んで保持してから全書き換え:
+```csharp
+var otherDayEntries = existing.Where(e => e.BusinessDate != targetDate);
+var allEntries = otherDayEntries.Concat(editedEntries);
+```
+
+#### IsEditable ComboBox によるハイブリッド入力
+
+選択 + キー入力の両立:
+```xml
+<ComboBox IsEditable="True"
+          Text="{Binding StartHour}"
+          ItemsSource="{Binding HourOptions}" />
+```
+- ドロップダウン: 00〜23 選択 (安全)
+- キー入力: 数字タイプ (速い)
+- PreviewTextInput (数字のみ) + 保存時範囲チェック (2 段防御)
+
+#### 時刻の HH/MM 分離 (Hexia の設計)
+
+"HH:mm" 単一入力の : パースが面倒 → HH と MM を別フィールドに:
+- 各フィールドは純粋な数字
+- : は表示のみ (TextBlock)
+- 範囲チェックがシンプル (int TryParse + 0-23/0-59)
+
+「複雑さと戦うより、複雑さの原因 (:) を消す」思考。
+
+### 詰まったこと (Hexia の 3 連続の設計改善)
+
+#### 指摘 1: テキスト入力は危険 → ComboBox 連動
+
+プロジェクト/作業分類をテキスト直接入力 → 不整合の危険。
+→ プロジェクトマスタから ComboBox 選択、有効のみフィルタ。
+既存無効プロジェクトは元値保持 (SelectedProject?.Id ?? _originalProjectId)。
+
+#### 指摘 2: BusinessStart 編集不要 → Work のみ表示
+
+BusinessStart に作業内容を設定できるのは意味的におかしい。
+→ 編集画面は Work のみ、BusinessStart は保持して書き戻す。
+
+#### 指摘 3: 時刻の直接入力は危険 → HH/MM 分離ハイブリッド
+
+何の文字でも入る → HH/MM 分離 + IsEditable ComboBox。
+
+#### 追従漏れ: 一覧の時刻表示
+
+HH/MM 分離後、ListBox.ItemTemplate が古い StartTimeText を参照 → 「-」表示。
+→ {StartHour}:{StartMinute} に修正。
+
+### Phase 3 完成 🎉
+
+- ✅ 3-A: 設定画面
+- ✅ 3-B: プロジェクトマスタ編集 (CRUD、論理削除)
+- ✅ 3-C: 履歴編集 (JSONL 書き換え、バックアップ) ← 今回
+
+データ管理 GUI が完成。手動 JSON 編集から卒業。
+
+### Hexia の設計品質意識の成熟
+
+Phase 3 全体で「動く」より「正しい」を追求:
+- 3-A: 3 段防御、データコピー
+- 3-B: 論理削除、UI 冗長排除 (YAGNI)
+- 3-C: ComboBox 連動、BusinessStart 除外、時刻ハイブリッド
+
+「実装を俯瞰して設計の穴を見抜く」目が定着。
+
+### 参考リンク
+
+- Microsoft Learn (ComboBox IsEditable): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/combobox
+- Microsoft Learn (File.WriteAllLinesAsync): https://learn.microsoft.com/ja-jp/dotnet/api/system.io.file.writealllinesasync
+
+---
