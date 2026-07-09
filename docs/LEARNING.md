@@ -2929,3 +2929,175 @@ private SummaryResult? _curr*ntSummary;
 - Com*unityToolkit.Mvvm (partial*method): https://learn.microsoft.c*m/ja-jp/dotnet/communitytoolkit/mv*m/generators*observableproperty
 
 ---
+
+## 2026-07-07 (Day 19: Phase 2.3-7 - MainWindow MVVM リファクタ、Phase 2.3 の集大成)
+
+### 学習ゴール
+
+Phase 2.3 の集大成として、最も複雑な MainWindow (610 行) を MVVM 化する。
+DispatcherTimer の MVVM 化、状態機械の Binding、タプル戻り値イベントを実装する。
+
+### 理解したこと
+
+#### DispatcherTimer の MVVM 化
+
+**ViewModel が Timer を保持し、Tick で ObservableProperty を更新**:
+```csharp
+private readonly DispatcherTimer _elapsedTimer;
+
+[ObservableProperty]
+private string _elapsedTimeText = "00:00:00";
+
+public MainViewModel(...)
+{
+    _elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+    _elapsedTimer.Tick += OnElapsedTimerTick;
+}
+
+private void OnElapsedTimerTick(object? sender, EventArgs e)
+{
+    var elapsed = DateTimeOffset.Now - _tracker.CurrentWorkEntry.StartTime;
+    ElapsedTimeText = $"経過: {elapsed:hh\\:mm\\:ss}";  // ← UI 自動反映
+}
+```
+
+**Hexia の洞察**: 「DispatcherTimer も、これまでのリファクタと同様、
+役割をはっきり分離してる観点では同じ」。ViewModel が Timer を持ち、
+View は Timer を知らない。
+
+#### 状態機械の Binding
+
+**1 つの状態プロパティが多数の派生を連動**:
+```csharp
+[ObservableProperty]
+[NotifyPropertyChangedFor(nameof(IsIdle))]
+[NotifyPropertyChangedFor(nameof(IsReady))]
+[NotifyPropertyChangedFor(nameof(IsRecording))]
+[NotifyPropertyChangedFor(nameof(StatusText))]
+[NotifyCanExecuteChangedFor(nameof(StartBusinessCommand))]
+[NotifyCanExecuteChangedFor(nameof(StartTaskCommand))]
+[NotifyCanExecuteChangedFor(nameof(EndTaskCommand))]
+[NotifyCanExecuteChangedFor(nameof(EndBusinessCommand))]
+private TrackerState _currentState = TrackerState.Idle;
+
+public bool IsIdle => CurrentState == TrackerState.Idle;
+public bool IsReady => CurrentState == TrackerState.Ready;
+public bool IsRecording => CurrentState == TrackerState.Recording;
+```
+
+**`CurrentState = _tracker.State;` の 1 行で連動するもの**:
+- 3 つの状態判定プロパティ (IsIdle/IsReady/IsRecording)
+- StatusText
+- 4 つの Command の CanExecute
+
+#### BooleanToVisibilityConverter (WPF 標準)
+
+**bool → Visibility の変換**:
+```xml
+<Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
+</Window.Resources>
+
+<StackPanel Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
+```
+
+**Phase 1 の "コードビハインドで Visibility 制御" が Binding に**:
+- Before: `idleStatusGroup.Visibility = Visibility.Visible;`
+- After: `{Binding IsIdle, Converter=...}`
+
+**WPF 標準の Converter で追加実装不要** (自前の IValueConverter は Phase 2.3-8)。
+
+#### タプル戻り値イベント (複雑な結果を返す)
+
+**View にダイアログ表示を依頼し、複数の値をタプルで受け取る**:
+```csharp
+public event Func<(string desc, string projId, string activity, string? redmine, string? notes)?>?
+    RequestStartTaskDialog;
+
+// ViewModel の Command 内
+var input = RequestStartTaskDialog?.Invoke();
+if (input is null) return;  // キャンセル
+var (desc, projId, activity, redmine, notes) = input.Value;  // タプル分解
+await _tracker.StartTaskAsync(desc, projId, activity, redmine, notes);
+```
+
+**View 側**:
+```csharp
+private (string, string, string, string?, string?)? HandleRequestStartTaskDialog()
+{
+    var dialog = new TaskStartDialog(...);
+    if (dialog.ShowDialog() != true) return null;
+    return (dialog.ViewModel.OutputDescription, ...);
+}
+```
+
+**Phase 2.3-4 の Func<bool>、2.3-6 の Func<string, string?> の発展形**:
+タプルで 5 つの値を一度に返す。
+
+#### SyncFromTracker パターン
+
+**TimeTracker の状態を ViewModel に同期する中核メソッド**:
+```csharp
+public void SyncFromTracker()
+{
+    CurrentState = _tracker.State;  // ← 状態同期 (連動プロパティ全部更新)
+    UpdateBusinessInfoText();
+    UpdateWorkInfoText();
+    // Timer 制御
+    if (_tracker.State == TrackerState.Idle) _elapsedTimer.Stop();
+    else _elapsedTimer.Start();
+}
+```
+
+**Phase 1 の UpdateStateDisplay の役割を分解**:
+- Visibility 切り替え → MVVM では不要 (Binding で自動)
+- テキスト更新 → UpdateXxxText
+- Timer 制御 → SyncFromTracker 内
+
+各 Command 後に SyncFromTracker() を呼ぶ = Phase 1 の UpdateStateDisplay() の再演。
+
+### 詰まったこと
+
+#### メソッドを間違った場所に貼った
+
+**症状**: RefreshHistoryAsync / StopTimer を MainWindow.xaml.cs に貼り、
+`LoadTodayHistoryAsync` と `_elapsedTimer` が存在しないエラー。
+
+**原因**: これらのメソッドは MainViewModel の LoadTodayHistoryAsync と
+_elapsedTimer を使うため、MainViewModel に置くべきだった。
+
+**教訓**: 「メソッドは、それが使うフィールド/メソッドがある場所に置く」。
+指示のコードブロックだけ見ると場所が曖昧になりやすい。
+
+### View のコード削減
+
+**Before (Phase 1〜2.2)**: MainWindow.xaml.cs 610 行
+**After (Phase 2.3-7)**: 約 200 行 + MainViewModel
+
+**削減されたもの (→ ViewModel)**:
+- UpdateStateDisplay, UpdateBusinessInfo, UpdateWorkInfo
+- 4 つのボタン Click ハンドラ
+- ElapsedTimer_Tick
+- LoadTodayHistoryAsync + フォーマット 3 つ
+
+**残ったもの (View 固有)**:
+- サービス初期化 (Loaded)
+- ダイアログ表示 (TaskStart/Recovery/BusinessDay)
+- 起動時リカバリ + 業務日跨ぎチェック
+- メニュー
+- リカバリ/業務日跨ぎ用のフォーマットヘルパー
+
+### Phase 2.3 の進捗
+
+- ✅ 2.3-1〜6: 準備 + Dialog 3 つ + SummaryWindow 完了
+- ✅ 2.3-7: MainWindow ← 今回、集大成
+- ⬜ 2.3-8: HistoryDisplayItem 廃止 + IValueConverter
+
+**7/8 段階完了、Phase 2.3 のラストへ**。
+
+### 参考リンク
+
+- Microsoft Learn (BooleanToVisibilityConverter): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.booleantovisibilityconverter
+- Microsoft Learn (ValueTuple): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/builtin-types/value-tuples
+
+---
