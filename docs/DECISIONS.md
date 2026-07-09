@@ -40,6 +40,7 @@
 | [ADR-0020](#adr-0020-jsonlcsv-変換ツールは発する | JSONL→CSV 変換ツールは別プロジェクト | ✅ Accepted |
 | [ADR-0021](#adr-0021-Recording 状態での業務終了イベント発生時の挙動 | Recording 状態での業務終了イベント発生時の挙動 | ✅ Accepted |
 | [ADR-0022](#adr-0022-Recording 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | ✅ Accepted |
+| [ADR-0023](#adr-0023-Recording ファイルの 3 分類 (設定/データ/状態) | ファイルの 3 分類 (設定/データ/状態) | ✅ Accepted |
 
 ---
 
@@ -1065,3 +1066,44 @@ WPF は DirectWrite の色付きフォント (COLR/CPAL 形式) を活用しな�
 | **B (Emoji.Wpf)** | サードパーティ依存追加、保守性リスク。Phase 1 スコープでは過剰 |
 | **C (Segoe MDL2 Assets)** | 良候補だが、Phase 2 の UI 全面ブラッシュアップと合わせて検討する方が効率的 |
 | **D (自前アイコン)** | 同上、Phase 2 で一括対応 |
+
+---
+## ADR-0023: ファイルの 3 分類と LogsDirectory 分離 (Phase 3-A)
+
+### 状況
+設定画面 (Phase 3-A) で保存先変更を実装するにあたり、
+どのファイルの場所を変更可能にするか検討した。
+
+### 決定: ファイルの 3 分類
+
+Hexia の設計思想 (Linux FHS 的な整理):
+
+| 分類 | ファイル | 性質 | 場所 |
+|---|---|---|---|
+| 設定 | config.json, projects.json | 変更少 | exe 同居 |
+| データ | data/logs/*.jsonl | ユーザーの資産 | 変更可 |
+| 状態 | current.json | 常に変動 | data 配下 (割り切り) |
+
+### Phase 3-A の実装
+
+- AppConfig に LogsDirectory を追加 (デフォルト ./data/logs、後方互換)
+- JsonLinesStorage のみ LogsDirectory を使用
+- 設定画面で LogsDirectory 変更可能
+- config/projects/current は現状維持
+
+### データ移行 (LogsMigrationService)
+
+- 移動 (Move) ではなくコピー (Copy)
+    - 理由: 元ファイル保持、失敗時のデータロス回避 (Hexia の判断)
+- overwrite: false (既存ファイルはスキップ)
+- MigrationResult で コピー数/スキップ数/エラー を返す
+
+### 状態ファイル (current.json) について
+
+理想は AppData 配置 (隠しフォルダで誤削除防止) だが、
+個人用途のため data 配下で割り切り。将来 Phase 4 等で再検討可能。
+
+### 完全な 3 分類 (config/current の移動) は将来課題
+
+Phase 3-A では logs のみ分離。config/projects の exe 同居化、
+current の AppData 移行は段階的に実装する。

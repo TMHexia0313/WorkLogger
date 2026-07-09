@@ -3240,3 +3240,140 @@ Phase 2 完成により、以下への道が開けた:
 - Microsoft Learn (プロパティパターン): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/operators/patterns#property-pattern
 
 ---
+
+## 2026-07-07 (Day 21: Phase 3-A - 設定画面、Phase 3 開始)
+
+### 学習ゴール
+
+Phase 3 の第 1 弾として、config.json を GUI で編集する設定画面を実装する。
+Phase 2.3 の ViewModel パターンを新規画面で実践し、
+数値入力の堅牢化 (3 段防御) と IValueConverter の適材適所を学ぶ。
+
+### 理解したこと
+
+#### ファイルの 3 分類 (設定/データ/状態)
+
+Hexia の設計思想 (Linux FHS 的):
+- 設定 (config/projects): exe 同居、変更少 (/etc 相当)
+- データ (logs): ユーザーの資産、場所を柔軟に (/var/lib 相当)
+- 状態 (current): 常に変動、一時的 (/var/run 相当)
+
+「保存場所を変えたいのはデータ (logs) だけ」という結論。
+Phase 2 で「コードの関心の分離」を学び、
+Phase 3 で「ファイルの関心の分離」に気づいた。
+
+#### 新しい WPF コントロール
+
+**CheckBox**:
+```xml
+<CheckBox IsChecked="{Binding WarnOnBusinessDayCrossover}" />
+```
+
+**OpenFolderDialog (.NET 8+)**:
+```csharp
+var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "..." };
+return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
+```
+WinForms の FolderBrowserDialog 不要、WPF 標準に。
+
+#### 数値入力の 3 段防御
+
+int を TextBox に Binding する際の FormatException 対策:
+
+| 層 | 手段 | 防ぐもの |
+|---|---|---|
+| 1 | PreviewTextInput | 文字 (abc, -) |
+| 2 | StringToIntConverter | 空文字、不正値 |
+| 3 | CanSave | 範囲外 (0-23 外) |
+
+**PreviewTextInput** (文字ブロック):
+```csharp
+private void NumericTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+{
+    e.Handled = !e.Text.All(char.IsDigit);
+}
+```
+
+**StringToIntConverter** (空文字対応):
+```csharp
+public object ConvertBack(object value, ...)
+{
+    var text = value as string;
+    if (string.IsNullOrEmpty(text)) return Binding.DoNothing;  // ← 変換スキップ
+    if (int.TryParse(text, out var result)) return result;
+    return Binding.DoNothing;
+}
+```
+
+`Binding.DoNothing` で「変換せず ViewModel の値を維持」= 例外回避。
+
+#### IValueConverter の適材適所 (Phase 2.3-8 との対比)
+
+- Phase 2.3-8: HistoryItemViewModel で projects 解決 → Converter 不適 (外部データ)
+- Phase 3-A: StringToIntConverter で string ⇄ int → Converter 最適 (値 1 個変換)
+
+「Converter を使わない選択」と「Converter が最適な選択」を両面から体感。
+
+#### XAML の名前空間 (フォルダ = namespace = xmlns)
+
+自前 Converter を XAML で使う際:
+```xml
+xmlns:conv="clr-namespace:WorkLogger.Converters"
+...
+<conv:StringToIntConverter x:Key="StringToInt" />
+```
+
+Converters フォルダ = WorkLogger.Converters namespace = conv プレフィックス。
+Phase 2.3-7 の BooleanToVisibilityConverter は WPF 標準で宣言不要だったが、
+自前クラスは namespace 宣言が必要。
+
+#### データ移行 (LogsMigrationService)
+
+Hexia の判断「移動でなくコピー、元ファイル残す」:
+- File.Move ではなく CopyToAsync (useAsync: true で非同期 I/O)
+- overwrite: false で既存スキップ
+- MigrationResult record で コピー数/スキップ数/エラー を返す
+
+銀行系インフラエンジニアの「データロス回避」の本能をコードに落とし込み。
+
+#### 疎結合イベントの集大成
+
+SettingsViewModel の 5 イベント:
+- RequestClose (Action<bool>)
+- RequestSelectFolder (Func<string, string?>)
+- RequestConfirmMigration (Func<string, bool>)
+- RequestShowInfo/Error (Action<string, string>)
+
+Phase 2.3 で学んだ全パターンを 1 つの ViewModel に統合。
+
+### 詰まったこと
+
+#### 数値入力の例外 (2 段階で解決)
+
+**症状**: 業務日境界時刻に空文字/不正値で FormatException が裏で発生。
+
+**1 回目の対処 (LostFocus + PreviewTextInput)**:
+- 文字はブロックできたが、空欄でフォーカスを外すと LostFocus で変換 → 例外残存
+
+**Hexia の鋭い指摘**: 「LostFocus だと OK/Enter でどうなる?」
+→ LostFocus の不整合の可能性を見抜く。
+
+**2 回目の対処 (StringToIntConverter)**:
+- Binding.DoNothing で空文字の変換をスキップ → 例外根絶
+
+**教訓**: 「動くけど気持ち悪い」を放置しない。
+往復テスト (work_log → work_log2 → work_log) で既存スキップも検証。
+
+### Phase 3 の進捗
+
+- ✅ 3-A: 設定画面 ← 今回
+- ⬜ 3-B: プロジェクトマスタ編集
+- ⬜ 3-C: 履歴編集
+
+### 参考リンク
+
+- Microsoft Learn (OpenFolderDialog): https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.win32.openfolderdialog
+- Microsoft Learn (Binding.DoNothing): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.data.binding.donothing
+- Microsoft Learn (PreviewTextInput): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.uielement.previewtextinput
+
+---
