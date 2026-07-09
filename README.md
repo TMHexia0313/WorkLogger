@@ -117,4 +117,4 @@ WorkLogger/
 - **.NET 10 SDK**
 
 ### NuGet パッケージ
-- **ClosedXML** (0.105.x): Excel ファイル生成
+- **ClosedXML** (0.105.x): Excelファイル生成

@@ -3226,7 +3226,7 @@ Phase 6-7 の Redmine 連携に耐える土台が完成。
 - 状態機械の Binding
 - BooleanToVisibilityConverter
 - IValueConverter の適材適所
-- Action<bool> / Func<bool> / Func<(...)?> の疎結合イベント
+- Action<bool> / Func<bool> / Func<(...)?> の疎結合イベント 
 
 ### 次のステップ: Phase 3-5 → Phase 6-7
 
