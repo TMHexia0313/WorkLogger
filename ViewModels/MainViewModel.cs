@@ -77,7 +77,7 @@ public partial class MainViewModel : ObservableObject
     // ─── 履歴 (ObservableCollection) ───
 
     /// <summary>今日の作業履歴。</summary>
-    public ObservableCollection<HistoryDisplayItem> HistoryItems { get; } = new();
+    public ObservableCollection<HistoryItemViewModel> HistoryItems { get; } = new();
 
     // ─── View への通知イベント (ダイアログ呼び出し依頼) ───
 
@@ -257,57 +257,32 @@ public partial class MainViewModel : ObservableObject
             var today = DateOnly.FromDateTime(DateTime.Now);
             var entries = await _storage.ReadByBusinessDateAsync(today);
 
-            // Work エントリのみを DisplayItem に変換
-            var displayItems = entries
+            // Work エントリのみを HistoryItemViewModel に変換
+            var items = entries
                 .Where(e => e.Type == EntryType.Work && e.EndTime is not null)
-                .Select(e => new HistoryDisplayItem
+                .Select(e =>
                 {
-                    TimeRange = FormatTimeRange(e.StartTime, e.EndTime!.Value),
-                    Duration = FormatDuration(e.Duration),
-                    Description = e.Description ?? "(内容なし)",
-                    ProjectAndActivity = FormatProjectAndActivity(e.ProjectId, e.ActivityCategory)
+                    // プロジェクト名解決 (Converter ではなく ViewModel で解決: C 案)
+                    var projectName = _projectList
+                        .FirstOrDefault(p => p.Id == e.ProjectId)?.DisplayName
+                        ?? e.ProjectId ?? "(不明)";
+                    return new HistoryItemViewModel(e, projectName);
                 })
                 .ToList();
 
-            // ObservableCollection を Clear + Add で更新 (Phase 2.3-6 のパターン)
+            // ObservableCollection を Clear + Add で更新
             HistoryItems.Clear();
-            foreach (var item in displayItems)
+            foreach (var item in items)
             {
                 HistoryItems.Add(item);
             }
         }
         catch (Exception ex)
         {
-            // 履歴読み込み失敗は View に通知 (RequestShowError イベント経由)
             RequestShowError?.Invoke(
                 "履歴の読み込みに失敗しました。",
                 $"種類: {ex.GetType().Name}\nメッセージ: {ex.Message}");
         }
-    }
-
-    /// <summary>時刻範囲を "HH:mm-HH:mm" 形式で整形する。</summary>
-    private static string FormatTimeRange(DateTimeOffset start, DateTimeOffset end)
-    {
-        return $"{start:HH:mm}-{end:HH:mm}";
-    }
-
-    /// <summary>経過時間を "(X.Xh)" 形式で整形する。</summary>
-    private static string FormatDuration(TimeSpan? duration)
-    {
-        if (duration is null)
-        {
-            return "(不明)";
-        }
-        return $"({duration.Value.TotalHours:F1}h)";
-    }
-
-    /// <summary>プロジェクトIDと作業分類を "[プロジェクト名] / [作業分類]" 形式で整形する。</summary>
-    private string FormatProjectAndActivity(string? projectId, string? activityCategory)
-    {
-        var projectName = _projectList
-            .FirstOrDefault(p => p.Id == projectId)?.DisplayName
-            ?? projectId ?? "(不明)";
-        return $"[{projectName}] / [{activityCategory ?? "(不明)"}]";
     }
 
     /// <summary>履歴を再読み込みする (View の Loaded から呼ぶ用の公開メソッド)。</summary>

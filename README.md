@@ -24,6 +24,16 @@
 - ✅ **2 重起動禁止** (Global Mutex)
 - ✅ **タイムゾーン継承** (DateTimeOffset 一貫性)
 
+## 実装状況
+
+- ✅ **Phase 1**: 動くツール完成 (状態機械、JSONL 永続化、リカバリ、深夜跨ぎ、2重起動禁止)
+- ✅ **Phase 2**: UX 改善 + 集計/Excel + MVVM リファクタ
+    - Phase 2.1: アイコン刷新、バリデーション UI
+    - Phase 2.2: 集計ビュー、Excel エクスポート (3 シート)
+    - Phase 2.3: 全 View を MVVM 化 (CommunityToolkit.Mvvm)
+- ⬜ Phase 3-5: データ管理 GUI / 常駐化 / 自動化
+- ⬜ Phase 6-7: Redmine 連携 (最終ゴール)
+
 ## 技術スタック
 
 - **フレームワーク**: .NET 10.0 (Windows Desktop)

@@ -3101,3 +3101,142 @@ _elapsedTimer を使うため、MainViewModel に置くべきだった。
 - Microsoft Learn (ValueTuple): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/builtin-types/value-tuples
 
 ---
+
+## 2026-07-07 (Day 20: Phase 2.3-8 - HistoryDisplayItem 廃止、Phase 2 完全完成 🎉)
+
+### 学習ゴール
+
+Phase 2.3 の最終段階として、HistoryDisplayItem (中間変換クラス) を廃止し、
+HistoryItemViewModel に置き換える。IValueConverter の適用是非を判断し、
+Phase 2.3 完成 → Phase 2 完全完成を達成する。
+
+### 理解したこと
+
+#### IValueConverter の適材適所
+
+**IValueConverter が適するケース**:
+- 値 1 個の単純変換 (bool → Visibility、Phase 2.3-7 で使用)
+- 外部データ参照が不要
+
+**IValueConverter が苦手なケース**:
+- 外部データ参照が必要 (projects リストでの名前解決)
+- 複数の値を組み合わせる
+
+**Converter で projects 参照が困難な理由**:
+- 静的フィールド → グローバル状態、テスト困難
+- MultiValueConverter → XAML が複雑化
+- DI コンテナ → Phase 2.3 のスコープ外
+
+#### C 案: Converter を使わず ViewModel で解決
+
+**設計判断**: HistoryDisplayItem を廃止し、HistoryItemViewModel に置き換え。
+IValueConverter は使わず、ViewModel で表示変換する。
+
+```csharp
+public class HistoryItemViewModel
+{
+    private readonly WorkEntry _entry;
+    private readonly string _projectDisplayName;  // ← 解決済みの名前を受け取る
+
+    public HistoryItemViewModel(WorkEntry entry, string projectDisplayName)
+    {
+        _entry = entry;
+        _projectDisplayName = projectDisplayName;
+    }
+
+    public string TimeRange => $"{_entry.StartTime:HH:mm}-{_entry.EndTime:HH:mm}";
+    public string Duration => _entry.Duration is { } d ? $"({d.TotalHours:F1}h)" : "(不明)";
+    public string Description => _entry.Description ?? "(内容なし)";
+    public string ProjectAndActivity => $"[{_projectDisplayName}] / [{_entry.ActivityCategory}]";
+}
+```
+
+**HistoryDisplayItem との違い**:
+- HistoryDisplayItem: string の詰め合わせ、ViewModel が変換して詰める
+- HistoryItemViewModel: WorkEntry 保持 + 計算プロパティで表示変換 (単一責任)
+
+**projects 解決は呼び出し側 (MainViewModel) で**:
+```csharp
+var projectName = _projectList
+    .FirstOrDefault(p => p.Id == e.ProjectId)?.DisplayName
+    ?? e.ProjectId ?? "(不明)";
+return new HistoryItemViewModel(e, projectName);
+```
+
+#### プロパティ名を揃える設計の妙
+
+**HistoryDisplayItem と HistoryItemViewModel でプロパティ名を同一に**:
+- TimeRange, Duration, Description, ProjectAndActivity
+
+**効果**: XAML の DataTemplate (`{Binding TimeRange}` 等) が無変更で動く。
+型が変わってもプロパティ名が同じなら Binding は動作する。
+
+#### プロパティパターンによる null 安全
+
+```csharp
+public string TimeRange =>
+    _entry.EndTime is { } end
+        ? $"{_entry.StartTime:HH:mm}-{end:HH:mm}"
+        : $"{_entry.StartTime:HH:mm}-";
+```
+
+`is { } end` で「null じゃなければ end に代入」。
+EndTime が null (進行中) でも安全に処理。
+
+#### 安全なリファクタ手順 (新旧並行)
+
+1. 新モデル (HistoryItemViewModel) を作成
+2. MainViewModel を新モデルに切替
+3. 動作確認 (旧と同じ見た目を確認)
+4. 旧モデル (HistoryDisplayItem) 削除
+5. 再ビルド確認
+
+**「新旧並行 → 切替 → 動作確認 → 旧削除」**で、動かない期間を最小化。
+
+### Phase 2.3 完成 (MVVM リファクタ全 8 段階)
+
+- ✅ 2.3-1: 座学 + 計画
+- ✅ 2.3-2: CommunityToolkit.Mvvm 導入
+- ✅ 2.3-3: TaskStartDialog (130 行 → 15 行)
+- ✅ 2.3-4: RecoveryDialog (Func<bool> 疎結合)
+- ✅ 2.3-5: BusinessDayDialog ("サクッと")
+- ✅ 2.3-6: SummaryWindow (DataGrid Binding)
+- ✅ 2.3-7: MainWindow (集大成、610 行 → 200 行)
+- ✅ 2.3-8: HistoryDisplayItem 廃止 (Converter の適材適所)
+
+### Phase 2 完全完成 🎉
+
+- ✅ Phase 2.1 (C): UX 改善 (アイコン刷新、バリデーション UI)
+- ✅ Phase 2.2 (B): 集計 + Excel エクスポート (3 シート構成)
+- ✅ Phase 2.3 (A): MVVM リファクタ (全 View を MVVM 化)
+
+**「動く汚いコード」から「保守可能な MVVM コード」への昇華完了**。
+Phase 6-7 の Redmine 連携に耐える土台が完成。
+
+### Phase 2 全体で習得した MVVM 技術
+
+- CommunityToolkit.Mvvm 全属性 (ObservableProperty, RelayCommand 等)
+- Source Generator の仕組み
+- INotifyPropertyChanged / ICommand の自動生成
+- ObservableCollection<T>
+- DataGrid の Binding (ItemsSource / SelectedItem)
+- IAsyncRelayCommand
+- partial void On***Changed
+- DispatcherTimer の MVVM 化
+- 状態機械の Binding
+- BooleanToVisibilityConverter
+- IValueConverter の適材適所
+- Action<bool> / Func<bool> / Func<(...)?> の疎結合イベント
+
+### 次のステップ: Phase 3-5 → Phase 6-7
+
+Phase 2 完成により、以下への道が開けた:
+- Phase 3-5: データ管理 GUI / 常駐化 / 自動化
+- Phase 6-7: Redmine 連携 (最終ゴール)
+
+### 参考リンク
+
+- Microsoft Learn (IValueConverter): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.data.ivalueconverter
+- Microsoft Learn (プロパティパターン): https://learn.microsoft.com/ja-jp/dotnet/csharp/language-reference/operators/patterns#property-pattern
+
+---
