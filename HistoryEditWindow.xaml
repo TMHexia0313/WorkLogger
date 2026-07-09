@@ -1,0 +1,168 @@
+﻿<Window x:Class="WorkLogger.HistoryEditWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:WorkLogger"
+        xmlns:conv="clr-namespace:WorkLogger.Converters"
+        mc:Ignorable="d"
+        Title="履歴編集"
+        Height="520"
+        Width="720"
+        MinHeight="450"
+        MinWidth="650"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Window.Resources>
+        <conv:NullToBoolConverter x:Key="NullToBool" />
+    </Window.Resources>
+
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: 日付選択 -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+            <TextBlock Text="対象日:" FontWeight="Bold"
+                       VerticalAlignment="Center" Margin="0,0,10,0" />
+            <DatePicker SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
+                        SelectedDateFormat="Short" Width="130" />
+        </StackPanel>
+
+        <!-- Row 1: 一覧 (左) + 編集 (右) -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左: エントリ一覧 -->
+            <GroupBox Grid.Column="0" Header="エントリ一覧" Margin="0,0,10,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <ListBox Grid.Row="0"
+                             ItemsSource="{Binding Entries}"
+                             SelectedItem="{Binding SelectedEntry}"
+                             Margin="0,0,0,5">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock>
+                                        <Run Text="{Binding StartHour, Mode=OneWay}" FontWeight="Bold" />
+                                        <Run Text=":" FontWeight="Bold" />
+                                        <Run Text="{Binding StartMinute, Mode=OneWay}" FontWeight="Bold" />
+                                        <Run Text="-" />
+                                        <Run Text="{Binding EndHour, Mode=OneWay}" />
+                                        <Run Text=":" />
+                                        <Run Text="{Binding EndMinute, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Description}"
+                       Foreground="Gray" FontSize="11"
+                       TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal">
+                        <Button Content="追加"
+                                Width="106" Height="28"
+                                Margin="0,0,5,0"
+                                Command="{Binding AddCommand}" />
+                        <Button Content="削除"
+                                Width="106" Height="28"
+                                Command="{Binding DeleteCommand}" />
+                    </StackPanel>
+                </Grid>
+            </GroupBox>
+
+            <!-- 右: 編集フォーム -->
+            <GroupBox Grid.Column="1" Header="編集"
+                      IsEnabled="{Binding SelectedEntry, Converter={StaticResource NullToBool}}">
+                <StackPanel Margin="10" DataContext="{Binding SelectedEntry}">
+                    <!-- 時刻 (HH:MM 分離、ハイブリッド IsEditable ComboBox) -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="開始:" FontWeight="Bold"
+               VerticalAlignment="Center" Width="50" />
+                        <ComboBox IsEditable="True"
+              Text="{Binding StartHour, UpdateSourceTrigger=PropertyChanged}"
+              ItemsSource="{Binding HourOptions}"
+              Width="50" Height="28"
+              PreviewTextInput="TimeTextBox_PreviewTextInput" />
+                        <TextBlock Text=":" FontWeight="Bold"
+               VerticalAlignment="Center" Margin="3,0" />
+                        <ComboBox IsEditable="True"
+              Text="{Binding StartMinute, UpdateSourceTrigger=PropertyChanged}"
+              ItemsSource="{Binding MinuteOptions}"
+              Width="50" Height="28"
+              PreviewTextInput="TimeTextBox_PreviewTextInput" />
+
+                        <TextBlock Text="終了:" FontWeight="Bold"
+               VerticalAlignment="Center" Width="50" Margin="20,0,0,0" />
+                        <ComboBox IsEditable="True"
+              Text="{Binding EndHour, UpdateSourceTrigger=PropertyChanged}"
+              ItemsSource="{Binding HourOptions}"
+              Width="50" Height="28"
+              PreviewTextInput="TimeTextBox_PreviewTextInput" />
+                        <TextBlock Text=":" FontWeight="Bold"
+               VerticalAlignment="Center" Margin="3,0" />
+                        <ComboBox IsEditable="True"
+              Text="{Binding EndMinute, UpdateSourceTrigger=PropertyChanged}"
+              ItemsSource="{Binding MinuteOptions}"
+              Width="50" Height="28"
+              PreviewTextInput="TimeTextBox_PreviewTextInput" />
+                    </StackPanel>
+
+
+                    <!-- 作業内容 -->
+                    <TextBlock Text="作業内容:" FontWeight="Bold" Margin="0,0,0,3" />
+                    <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                             Height="28" VerticalContentAlignment="Center" Margin="0,0,0,10" />
+
+                    <!-- プロジェクト -->
+                    <TextBlock Text="プロジェクト:" FontWeight="Bold" Margin="0,0,0,3" />
+                    <ComboBox ItemsSource="{Binding Projects}"
+                              SelectedItem="{Binding SelectedProject}"
+                              DisplayMemberPath="DisplayName"
+                              Height="28" Margin="0,0,0,10" />
+
+                    <TextBlock Text="作業分類:" FontWeight="Bold" Margin="0,0,0,3" />
+                    <ComboBox ItemsSource="{Binding Activities}"
+                              SelectedItem="{Binding SelectedActivity}"
+                              Height="28" Margin="0,0,0,10" />
+
+                    <!-- Redmine + メモ -->
+                    <TextBlock Text="Redmine チケット番号:" Margin="0,0,0,3" />
+                    <TextBox Text="{Binding RedmineIssueId, UpdateSourceTrigger=PropertyChanged}"
+                             Height="28" VerticalContentAlignment="Center" Margin="0,0,0,10" />
+
+                    <TextBlock Text="メモ:" Margin="0,0,0,3" />
+                    <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True" TextWrapping="Wrap" Height="50"
+                             VerticalScrollBarVisibility="Auto" />
+                </StackPanel>
+            </GroupBox>
+        </Grid>
+
+        <!-- Row 2: ボタン -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal"
+                    HorizontalAlignment="Right" Margin="0,15,0,0">
+            <Button Content="保存"
+                    Width="90" Height="30" Margin="0,0,10,0"
+                    IsDefault="True"
+                    Command="{Binding SaveCommand}" />
+            <Button Content="キャンセル"
+                    Width="90" Height="30"
+                    IsCancel="True"
+                    Command="{Binding CancelCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>

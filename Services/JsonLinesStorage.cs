@@ -105,6 +105,54 @@ public class JsonLinesStorage : IStorageService
         return results;
     }
 
+    /// <inheritdoc/>
+    public async Task OverwriteByBusinessDateAsync(
+        DateOnly businessDate,
+        IReadOnlyList<WorkEntry> entries,
+        CancellationToken cancellationToken = default)
+    {
+        string filePath = GetLogFilePath(businessDate);
+
+        // 1. バックアップ作成 (ADR-0025)
+        if (File.Exists(filePath))
+        {
+            string backupPath = filePath + ".bak";
+            File.Copy(filePath, backupPath, overwrite: true);
+        }
+
+        // 2. 既存ファイルから "対象業務日以外" のエントリを保持
+        //    (月次ファイルには複数業務日が混在するため、他日を消さない)
+        var otherDayEntries = new List<WorkEntry>();
+        if (File.Exists(filePath))
+        {
+            string[] existingLines = await File.ReadAllLinesAsync(filePath, cancellationToken);
+            foreach (var line in existingLines)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var entry = JsonSerializer.Deserialize<WorkEntry>(line, _jsonOptions);
+                if (entry is not null && entry.BusinessDate != businessDate)
+                {
+                    otherDayEntries.Add(entry);  // 対象日以外は保持
+                }
+            }
+        }
+
+        // 3. 他日エントリ + 編集後の対象日エントリ を結合してソート
+        var allEntries = otherDayEntries
+            .Concat(entries.Where(e => e.BusinessDate == businessDate))
+            .OrderBy(e => e.StartTime)
+            .ToList();
+
+        // 4. 全書き換え
+        Directory.CreateDirectory(_logsDirectory);
+        var lines = allEntries.Select(e => JsonSerializer.Serialize(e, _jsonOptions));
+        await File.WriteAllLinesAsync(
+            filePath,
+            lines,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            cancellationToken);
+    }
+
     /// <summary>
     /// 業務日から対象のログファイルパスを取得する。
     /// </summary>

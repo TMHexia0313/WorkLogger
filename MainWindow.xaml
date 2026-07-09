@@ -39,6 +39,12 @@
                                    FontSize="14" Foreground="DarkGreen" />
                     </MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="履歴編集(_H)" Click="ShowHistoryEditMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14" Foreground="DarkOrange" />
+                    </MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="設定(_O)" Click="ShowSettingsMenuItem_Click">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets"

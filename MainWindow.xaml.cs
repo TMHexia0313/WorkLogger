@@ -264,6 +264,43 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 「履歴編集」メニュー項目クリック時のハンドラ (Phase 3-C)。
+    /// </summary>
+    private async void ShowHistoryEditMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_storage is null)
+        {
+            MessageBox.Show(
+                "ストレージが初期化されていません。",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        var activeProjects = _projects.Where(p => p.IsActive).ToList();
+        var viewModel = new HistoryEditViewModel(_storage, activeProjects);
+        var window = new HistoryEditWindow(viewModel)
+        {
+            Owner = this
+        };
+
+        var result = window.ShowDialog();
+
+        if (result == true)
+        {
+            // 履歴が編集された場合、MainWindow の今日の履歴を再読み込み
+            if (_viewModel is not null)
+            {
+                await _viewModel.RefreshHistoryAsync();
+            }
+
+            System.Diagnostics.Debug.WriteLine(
+                "[MainWindow] 履歴が編集されました");
+        }
+    }
+
+    /// <summary>
     /// 「設定」メニュー項目クリック時のハンドラ (Phase 3-A)。
     /// </summary>
     private void ShowSettingsMenuItem_Click(object sender, RoutedEventArgs e)

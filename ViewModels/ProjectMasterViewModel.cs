@@ -112,7 +112,7 @@ public partial class ProjectMasterViewModel : ObservableObject
 
             RequestShowInfo?.Invoke(
                 "保存しました",
-                "プロジェクトマスタを保存しました。\n変更は次回起動時に反映されます。");
+                "プロジェクトマスタを保存しました。");
 
             RequestClose?.Invoke(true);
         }
