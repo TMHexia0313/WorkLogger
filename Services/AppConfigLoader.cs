@@ -110,7 +110,7 @@ public class AppConfigLoader
     /// <summary>
     /// 設定をファイルに書き込む（内部利用、初回生成のみ）。
     /// </summary>
-    private async Task SaveAsync(AppConfig config, CancellationToken cancellationToken)
+    public async Task SaveAsync(AppConfig config, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
 

@@ -1,0 +1,101 @@
+﻿<Window x:Class="WorkLogger.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:WorkLogger"
+        xmlns:conv="clr-namespace:WorkLogger.Converters"
+        mc:Ignorable="d"
+        Title="設定"
+        Height="380"
+        Width="500"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <conv:StringToIntConverter x:Key="StringToInt" />
+    </Window.Resources>
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: ログ保存先 -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,15">
+            <TextBlock Text="ログ (データ) の保存先:"
+                       FontWeight="Bold" Margin="0,0,0,3" />
+            <StackPanel Orientation="Horizontal">
+                <TextBox Text="{Binding LogsDirectory, UpdateSourceTrigger=PropertyChanged}"
+                         Width="380" Height="28"
+                         VerticalContentAlignment="Center"
+                         Margin="0,0,8,0" />
+                <Button Content="参照..."
+                        Width="70" Height="28"
+                        Command="{Binding SelectFolderCommand}" />
+            </StackPanel>
+            <TextBlock Text="※変更時は既存データをコピーします (元データは残ります)"
+                       FontSize="11" Foreground="Gray" Margin="0,3,0,0" />
+        </StackPanel>
+
+        <!-- Row 1: 業務日境界時刻 -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,15">
+            <TextBlock Text="業務日の境界時刻:"
+                       FontWeight="Bold" Margin="0,0,0,3" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox Text="{Binding BusinessDayCutoffHour, Converter={StaticResource StringToInt}, UpdateSourceTrigger=PropertyChanged}"
+                         Width="50" Height="28"
+                         VerticalContentAlignment="Center"
+                         HorizontalContentAlignment="Center"
+                         PreviewTextInput="NumericTextBox_PreviewTextInput" />
+                <TextBlock Text="時 (0-23)"
+                           VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
+            <TextBlock Text="※この時刻を境に業務日を判定 (深夜作業対応)"
+                       FontSize="11" Foreground="Gray" Margin="0,3,0,0" />
+        </StackPanel>
+
+        <!-- Row 2: 業務日跨ぎ警告 -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,15">
+            <CheckBox Content="業務日跨ぎ検出時に警告を表示する"
+                      IsChecked="{Binding WarnOnBusinessDayCrossover}"
+                      FontWeight="Bold" />
+        </StackPanel>
+
+        <!-- Row 3: 履歴表示件数 -->
+        <StackPanel Grid.Row="3" Margin="0,0,0,15">
+            <TextBlock Text="メイン画面の履歴表示件数:"
+                       FontWeight="Bold" Margin="0,0,0,3" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBox Text="{Binding RecentEntriesDisplayCount, Converter={StaticResource StringToInt}, UpdateSourceTrigger=PropertyChanged}"
+                         Width="50" Height="28"
+                         VerticalContentAlignment="Center"
+                         HorizontalContentAlignment="Center"
+                         PreviewTextInput="NumericTextBox_PreviewTextInput" />
+                <TextBlock Text="件 (1 以上)"
+                           VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Row 4: スペーサー (空) -->
+
+        <!-- Row 5: ボタン -->
+        <StackPanel Grid.Row="5"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right">
+            <Button Content="保存"
+                    Width="90" Height="30"
+                    Margin="0,0,10,0"
+                    IsDefault="True"
+                    Command="{Binding SaveCommand}" />
+            <Button Content="キャンセル"
+                    Width="90" Height="30"
+                    IsCancel="True"
+                    Command="{Binding CancelCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>

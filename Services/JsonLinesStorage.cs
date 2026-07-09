@@ -22,9 +22,6 @@ namespace WorkLogger.Services;
 /// </remarks>
 public class JsonLinesStorage : IStorageService
 {
-    /// <summary>データディレクトリ（Phase 1 では固定）。</summary>
-    private readonly string _dataDirectory;
-
     /// <summary>ログファイル格納ディレクトリ。</summary>
     private readonly string _logsDirectory;
 
@@ -37,10 +34,9 @@ public class JsonLinesStorage : IStorageService
     /// <param name="dataDirectory">
     /// データディレクトリのパス。省略時は <c>./data</c>。
     /// </param>
-    public JsonLinesStorage(string? dataDirectory = null)
+    public JsonLinesStorage(string? logsDirectory = null)
     {
-        _dataDirectory = dataDirectory ?? "./data";
-        _logsDirectory = Path.Combine(_dataDirectory, "logs");
+        _logsDirectory = logsDirectory ?? "./data/logs";
 
         _jsonOptions = new JsonSerializerOptions
         {

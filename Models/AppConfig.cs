@@ -7,6 +7,10 @@
 /// データ保存先ディレクトリ。相対パスの場合は exe のあるフォルダを基準とする。
 /// デフォルト: <c>./data</c> (ADR-0004)
 /// </param>
+/// <param name="LogsDirectory">
+/// ログ (稼働データ) の保存先ディレクトリ。設定画面で変更可能。
+/// デフォルト: <c>./data/logs</c> (ADR-0023)
+/// </param>
 /// <param name="BusinessDayCutoffHour">
 /// 業務日の切り替わり時刻 (時、0-23)。この時刻を境に業務日を判定する。
 /// デフォルト: <c>5</c> (ADR-0008)
@@ -21,6 +25,7 @@
 /// </param>
 public record AppConfig(
     string DataDirectory,
+    string LogsDirectory, 
     int BusinessDayCutoffHour,
     bool WarnOnBusinessDayCrossover,
     int RecentEntriesDisplayCount
@@ -34,6 +39,7 @@ public record AppConfig(
     /// </remarks>
     public static AppConfig CreateDefault() => new(
         DataDirectory: "./data",
+        LogsDirectory: "./data/logs", // ← ★追加（後方互換）
         BusinessDayCutoffHour: 5,
         WarnOnBusinessDayCrossover: true,
         RecentEntriesDisplayCount: 20

@@ -52,7 +52,7 @@ public partial class MainWindow : Window
             _config = await configLoader.LoadAsync();
 
             // 2. サービス初期化
-            _storage = new JsonLinesStorage(_config.DataDirectory);
+            _storage = new JsonLinesStorage(_config.LogsDirectory);
             _projectRepo = new ProjectRepository(_config.DataDirectory);
             _projects = await _projectRepo.LoadAllAsync();
             _currentEntryStorage = new CurrentEntryJsonStorage(_config.DataDirectory);
@@ -223,6 +223,46 @@ public partial class MainWindow : Window
         var summaryViewModel = new SummaryViewModel(_summaryService, _storage, excelExportService);
         var summaryWindow = new SummaryWindow(summaryViewModel) { Owner = this };
         summaryWindow.ShowDialog();
+    }
+
+    /// <summary>
+    /// 「設定」メニュー項目クリック時のハンドラ (Phase 3-A)。
+    /// </summary>
+    private void ShowSettingsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_config is null)
+        {
+            MessageBox.Show(
+                "設定が読み込まれていません。",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        // 設定画面用のサービスを準備
+        var configLoader = new AppConfigLoader();
+        var migrationService = new LogsMigrationService();
+
+        var settingsViewModel = new SettingsViewModel(
+            _config,
+            configLoader,
+            migrationService);
+
+        var settingsWindow = new SettingsWindow(settingsViewModel)
+        {
+            Owner = this
+        };
+
+        var result = settingsWindow.ShowDialog();
+
+        if (result == true)
+        {
+            // 保存された場合、_config を再読み込み (次回起動時に完全反映だが、
+            // メモリ上の _config も更新しておくと一貫性が保てる)
+            System.Diagnostics.Debug.WriteLine(
+                "[MainWindow] 設定が保存されました (一部は次回起動時に反映)");
+        }
     }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
