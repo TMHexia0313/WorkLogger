@@ -11,275 +11,177 @@
         MinHeight="400"
         MinWidth="500">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
 
     <Grid Margin="10">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />            <!-- Row 0: メニューバー -->
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Row 0: メニューバー (Phase 2.2 段階 2) -->
-        <Menu Grid.Row="0"
-          Margin="0,0,0,10">
+        <!-- Row 0: メニューバー -->
+        <Menu Grid.Row="0" Margin="0,0,0,10">
             <MenuItem Header="ファイル(_F)">
-                <MenuItem Header="集計を表示(_S)"
-                      Click="ShowSummaryMenuItem_Click">
+                <MenuItem Header="集計を表示(_S)" Click="ShowSummaryMenuItem_Click">
                     <MenuItem.Icon>
-                        <TextBlock Text="&#xE9F9;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="DarkBlue" />
+                        <TextBlock Text="&#xE9F9;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14" Foreground="DarkBlue" />
                     </MenuItem.Icon>
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="終了(_X)"
-                      Click="ExitMenuItem_Click">
+                <MenuItem Header="終了(_X)" Click="ExitMenuItem_Click">
                     <MenuItem.Icon>
-                        <TextBlock Text="&#xE711;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="Gray" />
+                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14" Foreground="Gray" />
                     </MenuItem.Icon>
                 </MenuItem>
             </MenuItem>
         </Menu>
 
         <!-- Row 1: 現在の状態 -->
-        <GroupBox Grid.Row="1"
-          Header="現在の状態"
-          Margin="0,0,0,10"
-          Padding="10">
+        <GroupBox Grid.Row="1" Header="現在の状態" Margin="0,0,0,10" Padding="10">
             <Grid>
-                <!-- Idle 状態 (グレー系) -->
-                <StackPanel x:Name="idleStatusGroup"
-                    Orientation="Horizontal"
-                    Visibility="Visible">
-                    <TextBlock Text="&#xE708;"
-                       FontFamily="Segoe MDL2 Assets"
-                       FontSize="24"
-                       Foreground="Gray"
-                       VerticalAlignment="Center"
-                       Margin="0,0,10,0" />
-                    <TextBlock Text="業務未開始"
-                       FontSize="16"
-                       VerticalAlignment="Center" />
+                <!-- Idle 状態 -->
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE708;" FontFamily="Segoe MDL2 Assets"
+                               FontSize="24" Foreground="Gray"
+                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="業務未開始" FontSize="16" VerticalAlignment="Center" />
                 </StackPanel>
 
-                <!-- Ready 状態 (オレンジ系) -->
-                <StackPanel x:Name="readyStatusGroup"
-                    Orientation="Vertical"
-                    Visibility="Collapsed">
+                <!-- Ready 状態 -->
+                <StackPanel Orientation="Vertical"
+                            Visibility="{Binding IsReady, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                        <TextBlock Text="&#xE945;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="20"
-                           Foreground="DarkOrange"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
-                        <TextBlock x:Name="readyBusinessInfoText"
-                           Text="業務中 (開始: --:--, 0h 0m)"
-                           FontSize="14"
-                           VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="20" Foreground="DarkOrange"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding BusinessInfoText}"
+                                   FontSize="14" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE70F;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="20"
-                           Foreground="Gray"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
-                        <TextBlock Text="作業: 待機中"
-                           FontSize="14"
-                           VerticalAlignment="Center"
-                           Foreground="Gray" />
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="20" Foreground="Gray"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="作業: 待機中" FontSize="14"
+                                   VerticalAlignment="Center" Foreground="Gray" />
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Recording 状態 (青系 + オレンジ) -->
-                <StackPanel x:Name="recordingStatusGroup"
-                    Orientation="Vertical"
-                    Visibility="Collapsed">
+                <!-- Recording 状態 -->
+                <StackPanel Orientation="Vertical"
+                            Visibility="{Binding IsRecording, Converter={StaticResource BoolToVis}}">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                        <TextBlock Text="&#xE945;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="20"
-                           Foreground="DarkOrange"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
-                        <TextBlock x:Name="recordingBusinessInfoText"
-                           Text="業務中 (開始: --:--, 0h 0m)"
-                           FontSize="14"
-                           VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="20" Foreground="DarkOrange"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding BusinessInfoText}"
+                                   FontSize="14" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                        <TextBlock Text="&#xE70F;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="20"
-                           Foreground="DarkBlue"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
-                        <TextBlock x:Name="recordingTaskDescriptionText"
-                           Text="作業中: (作業内容)"
-                           FontSize="14"
-                           FontWeight="Bold"
-                           VerticalAlignment="Center" />
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="20" Foreground="DarkBlue"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding WorkDescriptionText}"
+                                   FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock x:Name="recordingProjectActivityText"
-                       Text="[プロジェクト] / [作業分類]"
-                       FontSize="12"
-                       Foreground="DarkGreen"
-                       Margin="30,0,0,3" />
-                    <TextBlock x:Name="recordingElapsedText"
-                       Text="経過: 00:00:00"
-                       FontSize="12"
-                       Foreground="Gray"
-                       Margin="30,0,0,0" />
+                    <TextBlock Text="{Binding WorkProjectActivityText}"
+                               FontSize="12" Foreground="DarkGreen" Margin="30,0,0,3" />
+                    <TextBlock Text="{Binding ElapsedTimeText}"
+                               FontSize="12" Foreground="Gray" Margin="30,0,0,0" />
                 </StackPanel>
             </Grid>
         </GroupBox>
 
         <!-- Row 2: 操作 -->
-        <GroupBox Grid.Row="2"
-          Header="操作"
-          Margin="0,0,0,10"
-          Padding="10">
+        <GroupBox Grid.Row="2" Header="操作" Margin="0,0,0,10" Padding="10">
             <Grid>
-                <!-- Idle 状態のボタン群 -->
-                <StackPanel x:Name="idleButtonGroup"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    Visibility="Visible">
-                    <Button x:Name="startBusinessButton"
-                    Padding="20,8"
-                    FontSize="14"
-                    Click="StartBusinessButton_Click">
+                <!-- Idle 状態のボタン -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                            Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
+                    <Button Padding="20,8" FontSize="14" Command="{Binding StartBusinessCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE768;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="Green"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                            <TextBlock Text="業務開始"
-                               VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" Foreground="Green"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="業務開始" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <!-- Ready 状態のボタン群 -->
-                <StackPanel x:Name="readyButtonGroup"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    Visibility="Collapsed">
-                    <Button x:Name="startTaskButton"
-                    Padding="20,8"
-                    FontSize="14"
-                    Margin="0,0,10,0"
-                    Click="StartTaskButton_Click">
+                <!-- Ready 状態のボタン -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                            Visibility="{Binding IsReady, Converter={StaticResource BoolToVis}}">
+                    <Button Padding="20,8" FontSize="14" Margin="0,0,10,0"
+                            Command="{Binding StartTaskCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE768;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="Green"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                            <TextBlock Text="作業開始"
-                               VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" Foreground="Green"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="作業開始" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="endBusinessButtonFromReady"
-                    Padding="20,8"
-                    FontSize="14"
-                    Click="EndBusinessButton_Click">
+                    <Button Padding="20,8" FontSize="14" Command="{Binding EndBusinessCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7E8;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="DarkRed"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                            <TextBlock Text="業務終了"
-                               VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" Foreground="DarkRed"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="業務終了" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <!-- Recording 状態のボタン群 -->
-                <StackPanel x:Name="recordingButtonGroup"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    Visibility="Collapsed">
-                    <Button x:Name="endTaskButton"
-                    Padding="20,8"
-                    FontSize="14"
-                    Margin="0,0,10,0"
-                    Click="EndTaskButton_Click">
+                <!-- Recording 状態のボタン -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                            Visibility="{Binding IsRecording, Converter={StaticResource BoolToVis}}">
+                    <Button Padding="20,8" FontSize="14" Margin="0,0,10,0"
+                            Command="{Binding EndTaskCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE71A;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="DarkRed"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                            <TextBlock Text="作業終了"
-                               VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" Foreground="DarkRed"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="作業終了" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="endBusinessButtonFromRecording"
-                    Padding="20,8"
-                    FontSize="14"
-                    Click="EndBusinessButton_Click">
+                    <Button Padding="20,8" FontSize="14" Command="{Binding EndBusinessCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7E8;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
-                               Foreground="DarkRed"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                            <TextBlock Text="業務終了"
-                               VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14" Foreground="DarkRed"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="業務終了" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </GroupBox>
 
-
-        <!-- Row 3: 今日の記録 (残り高さを埋める) -->
-
-        <GroupBox Grid.Row="3"
-          Header="今日の記録"
-          Margin="0,0,0,10"
-          Padding="10">
+        <!-- Row 3: 今日の記録 -->
+        <GroupBox Grid.Row="3" Header="今日の記録" Margin="0,0,0,10" Padding="10">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="historyList">
+                <ItemsControl ItemsSource="{Binding HistoryItems}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Vertical"
-                                Margin="0,0,0,10">
+                            <StackPanel Orientation="Vertical" Margin="0,0,0,10">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding TimeRange}"
-                                       FontWeight="Bold" />
+                                    <TextBlock Text="{Binding TimeRange}" FontWeight="Bold" />
                                     <TextBlock Text=" " />
-                                    <TextBlock Text="{Binding Duration}"
-                                       Foreground="Gray" />
+                                    <TextBlock Text="{Binding Duration}" Foreground="Gray" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding Description}"
-                                   Margin="10,2,0,0" />
+                                <TextBlock Text="{Binding Description}" Margin="10,2,0,0" />
                                 <TextBlock Text="{Binding ProjectAndActivity}"
-                                   Margin="10,2,0,0"
-                                   Foreground="DarkGreen"
-                                   FontSize="11" />
+                                           Margin="10,2,0,0" Foreground="DarkGreen" FontSize="11" />
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
         </GroupBox>
-
 
         <!-- Row 4: フッター -->
         <TextBlock Grid.Row="4"
