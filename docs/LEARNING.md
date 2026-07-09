@@ -3690,3 +3690,123 @@ ExitApplication() を呼ぶよう修正 (完全終了)。
 - Microsoft Learn (pack URI): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/app-development/pack-uris-in-wpf
 
 ---
+
+## 2026-07-07 (Day 25: Phase 4-B - グローバルホットキー)
+
+### 学習ゴール
+
+Phase 4 の第 2 弾として、グローバルホットキーを実装。
+Win32 RegisterHotKey を P/Invoke で呼ぶ。
+
+### 理解したこと
+
+#### P/Invoke (PowerShell の Add-Type と同じ)
+
+C# から Win32 API (C の DLL) を呼ぶ:
+```csharp
+[DllImport("user32.dll")]
+private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+```
+
+PowerShell の Add-Type と同じ発想:
+```powershell
+Add-Type @"[DllImport("user32.dll")] public static extern bool RegisterHotKey(...);"@
+```
+
+インフラエンジニアの Win32 経験がそのまま活きる。
+
+#### 修飾キーのビット OR
+
+```csharp
+const uint MOD_CTRL_SHIFT_ALT = MOD_CONTROL | MOD_SHIFT | MOD_ALT;  // 0x0007
+```
+
+3 修飾キー (Ctrl+Shift+Alt) は競合が稀。
+
+#### HwndSource でメッセージフック
+
+WPF ウィンドウの Win32 メッセージを受信:
+```csharp
+var source = HwndSource.FromHwnd(handle);
+source.AddHook(WndProc);
+
+private IntPtr WndProc(..., int msg, IntPtr wParam, ...)
+{
+    if (msg == WM_HOTKEY)  // 0x0312
+    {
+        int id = wParam.ToInt32();
+        HotKeyPressed?.Invoke((HotKeyId)id);
+    }
+}
+```
+
+#### ウィンドウハンドルは Loaded 後
+
+```csharp
+var handle = new WindowInteropHelper(this).Handle;
+```
+
+Loaded 後なのでハンドル確定 (コンストラクタでは早すぎる)。
+
+#### 操作の 3 経路 (Command 再利用)
+
+作業開始/終了が 3 経路に:
+1. ウィンドウのボタン (Phase 2.3-7)
+2. グローバルホットキー (Phase 4-B)
+3. トレイメニュー (Phase 4-B)
+
+全て MainViewModel の Command を再利用。
+「1 つの Command、3 つの入口」= MVVM 疎結合の恩恵。
+
+#### バルーン通知 (見えない操作へのフィードバック)
+
+ホットキー/トレイ操作は画面を見てない可能性 → 通知:
+```csharp
+_trayIcon?.ShowBalloonTip("作業終了",
+    $"作業を終了しました。\n{taskDesc}",
+    BalloonIcon.Info);
+```
+
+終了前に WorkDescriptionText を取得 (終了でクリアされるため)。
+
+#### トレイメニューの動的グレーアウト
+
+menu.Opened で状態に応じて IsEnabled 更新:
+```csharp
+menu.Opened += (s, e) =>
+{
+    startItem.IsEnabled = _viewModel?.IsReady ?? false;
+    endItem.IsEnabled = _viewModel?.IsRecording ?? false;
+};
+```
+
+開く瞬間だけ状態チェック (常時更新は無駄)。
+CanExecute の思想をトレイメニューに適用。
+
+#### Dispose で UnregisterHotKey
+
+Phase 4-A の trayIcon Dispose と同じ、明示的クリーンアップ:
+```csharp
+UnregisterHotKey(_windowHandle, id);
+_source?.RemoveHook(WndProc);
+```
+
+### Hexia の UX 改善
+
+- 「ホットキー終了、できたかわかりにくい」→ バルーン通知
+- 「トレイから作業開始/終了、状態でグレーアウト」→ トレイメニュー拡張
+
+「見えない操作にフィードバック」「状態に応じた操作性」の追求。
+
+### Phase 4 の進捗
+
+- ✅ 4-A: タスクトレイ常駐
+- ✅ 4-B: グローバルホットキー ← 今回
+- ⬜ 4-C: ホットキー設定 UI
+
+### 参考リンク
+
+- Microsoft Learn (P/Invoke): https://learn.microsoft.com/ja-jp/dotnet/standard/native-interop/pinvoke
+- Win32 RegisterHotKey: https://learn.microsoft.com/ja-jp/windows/win32/api/winuser/nf-winuser-registerhotkey
+
+---

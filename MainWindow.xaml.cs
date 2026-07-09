@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private MainViewModel? _viewModel;
     private Hardcodet.Wpf.TaskbarNotification.TaskbarIcon? _trayIcon;
     private bool _isExit = false;  // 完全終了フラグ (× 格納 vs 終了の判別)
+    private HotKeyManager? _hotKeyManager;
 
     public MainWindow()
     {
@@ -85,6 +86,7 @@ public partial class MainWindow : Window
             System.Diagnostics.Debug.WriteLine(
                 $"[MainWindow] 初期化完了: State={_tracker.State}, Projects={_projects.Count}件");
             InitializeTrayIcon();
+            InitializeHotKeys();
         }
         catch (Exception ex)
         {
@@ -449,13 +451,33 @@ public partial class MainWindow : Window
         openItem.Click += (s, e) => ShowMainWindow();
         menu.Items.Add(openItem);
 
-        // 区切り線
+        menu.Items.Add(new System.Windows.Controls.Separator());
+
+        // 「作業開始」(Phase 4-B)
+        var startItem = new System.Windows.Controls.MenuItem { Header = "作業開始(_S)" };
+        startItem.Click += async (s, e) => await StartTaskFromTray();
+        menu.Items.Add(startItem);
+
+        // 「作業終了」(Phase 4-B)
+        var endItem = new System.Windows.Controls.MenuItem { Header = "作業終了(_E)" };
+        endItem.Click += async (s, e) => await EndTaskFromTray();
+        menu.Items.Add(endItem);
+
         menu.Items.Add(new System.Windows.Controls.Separator());
 
         // 「終了」
         var exitItem = new System.Windows.Controls.MenuItem { Header = "終了(_X)" };
         exitItem.Click += (s, e) => ExitApplication();
         menu.Items.Add(exitItem);
+
+        // メニューを開く直前に IsEnabled を状態で更新 (予測 B)
+        menu.Opened += (s, e) =>
+        {
+            var isReady = _viewModel?.IsReady ?? false;
+            var isRecording = _viewModel?.IsRecording ?? false;
+            startItem.IsEnabled = isReady;      // Ready なら作業開始可
+            endItem.IsEnabled = isRecording;    // Recording なら作業終了可
+        };
 
         return menu;
     }
@@ -470,6 +492,7 @@ public partial class MainWindow : Window
     {
         _isExit = true;
         _trayIcon?.Dispose();
+        _hotKeyManager?.Dispose();
         System.Windows.Application.Current.Shutdown();
     }
 
@@ -481,5 +504,95 @@ public partial class MainWindow : Window
         Show();
         WindowState = WindowState.Normal;
         Activate();
+    }
+
+    /// <summary>
+    /// トレイメニューから作業開始 (Phase 4-B)。
+    /// </summary>
+    private async Task StartTaskFromTray()
+    {
+        if (_viewModel is { } vm && vm.IsReady)
+        {
+            await vm.StartTaskCommand.ExecuteAsync(null);
+        }
+    }
+
+    /// <summary>
+    /// トレイメニューから作業終了 (Phase 4-B、バルーン通知付き)。
+    /// </summary>
+    private async Task EndTaskFromTray()
+    {
+        if (_viewModel is { } vm && vm.IsRecording)
+        {
+            var taskDesc = vm.WorkDescriptionText;
+            await vm.EndTaskCommand.ExecuteAsync(null);
+
+            // トレイ操作もフィードバック (ホットキーと同じ)
+            _trayIcon?.ShowBalloonTip(
+                "作業終了",
+                $"作業を終了しました。\n{taskDesc}",
+                Hardcodet.Wpf.TaskbarNotification.BalloonIcon.Info);
+        }
+    }
+    /// <summary>
+    /// グローバルホットキーを初期化する (Phase 4-B)。
+    /// </summary>
+    /// <remarks>
+    /// ウィンドウハンドルは Loaded 後に取得可能 (予測 1)。
+    /// デフォルト: Ctrl+Shift+Alt+S/E/W。
+    /// </remarks>
+    private void InitializeHotKeys()
+    {
+        // ウィンドウハンドル取得 (Loaded 後なので確定)
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+
+        _hotKeyManager = new HotKeyManager(handle);
+        _hotKeyManager.HotKeyPressed += OnHotKeyPressed;
+
+        bool ok = _hotKeyManager.RegisterDefaults();
+        if (!ok)
+        {
+            // 一部のホットキーが競合して登録失敗
+            System.Diagnostics.Debug.WriteLine(
+                "[MainWindow] 一部のホットキー登録に失敗 (競合の可能性)");
+        }
+    }
+
+    /// <summary>
+    /// ホットキー押下時の処理 (Phase 4-B)。
+    /// </summary>
+    private async void OnHotKeyPressed(HotKeyManager.HotKeyId id)
+    {
+        switch (id)
+        {
+            case HotKeyManager.HotKeyId.StartTask:
+                // 作業開始 (Ready 状態のみ)
+                if (_viewModel is { } vm && vm.IsReady)
+                {
+                    await vm.StartTaskCommand.ExecuteAsync(null);
+                }
+                break;
+
+            case HotKeyManager.HotKeyId.EndTask:
+                if (_viewModel is { } vm2 && vm2.IsRecording)
+                {
+                    // 終了する作業内容を取得 (終了前に)
+                    var taskDesc = vm2.WorkDescriptionText;
+
+                    await vm2.EndTaskCommand.ExecuteAsync(null);
+
+                    // ホットキー操作は画面を見てない可能性 → バルーン通知でフィードバック
+                    _trayIcon?.ShowBalloonTip(
+                        "作業終了",
+                        $"作業を終了しました。\n{taskDesc}",
+                        Hardcodet.Wpf.TaskbarNotification.BalloonIcon.Info);
+                }
+                break;
+
+            case HotKeyManager.HotKeyId.ShowWindow:
+                // ウィンドウ表示
+                ShowMainWindow();
+                break;
+        }
     }
 }
