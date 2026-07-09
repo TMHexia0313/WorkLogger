@@ -46,6 +46,17 @@ public partial class SettingsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     private int _recentEntriesDisplayCount;
 
+    // ─── ホットキー設定 (Phase 4-C) ───
+
+    [ObservableProperty] private string _hotKeyStartTask;
+    [ObservableProperty] private bool _hotKeyStartTaskEnabled;
+
+    [ObservableProperty] private string _hotKeyEndTask;
+    [ObservableProperty] private bool _hotKeyEndTaskEnabled;
+
+    [ObservableProperty] private string _hotKeyShowWindow;
+    [ObservableProperty] private bool _hotKeyShowWindowEnabled;
+
     // ─── バリデーション ───
 
     /// <summary>cutoffHour が有効範囲 (0-23) か。</summary>
@@ -89,6 +100,13 @@ public partial class SettingsViewModel : ObservableObject
         _businessDayCutoffHour = currentConfig.BusinessDayCutoffHour;
         _warnOnBusinessDayCrossover = currentConfig.WarnOnBusinessDayCrossover;
         _recentEntriesDisplayCount = currentConfig.RecentEntriesDisplayCount;
+
+        _hotKeyStartTask = currentConfig.HotKeyStartTask;
+        _hotKeyStartTaskEnabled = currentConfig.HotKeyStartTaskEnabled;
+        _hotKeyEndTask = currentConfig.HotKeyEndTask;
+        _hotKeyEndTaskEnabled = currentConfig.HotKeyEndTaskEnabled;
+        _hotKeyShowWindow = currentConfig.HotKeyShowWindow;
+        _hotKeyShowWindowEnabled = currentConfig.HotKeyShowWindowEnabled;
     }
 
     // ─── コマンド ───
@@ -159,11 +177,17 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var newConfig = new AppConfig(
-                DataDirectory: _originalConfig.DataDirectory,  // 変更しない
+                DataDirectory: _originalConfig.DataDirectory,
                 LogsDirectory: LogsDirectory,
                 BusinessDayCutoffHour: BusinessDayCutoffHour,
                 WarnOnBusinessDayCrossover: WarnOnBusinessDayCrossover,
-                RecentEntriesDisplayCount: RecentEntriesDisplayCount);
+                RecentEntriesDisplayCount: RecentEntriesDisplayCount,
+                HotKeyStartTask: HotKeyStartTask,
+                HotKeyStartTaskEnabled: HotKeyStartTaskEnabled,
+                HotKeyEndTask: HotKeyEndTask,
+                HotKeyEndTaskEnabled: HotKeyEndTaskEnabled,
+                HotKeyShowWindow: HotKeyShowWindow,
+                HotKeyShowWindowEnabled: HotKeyShowWindowEnabled);
 
             await _configLoader.SaveAsync(newConfig);
 
@@ -189,5 +213,20 @@ public partial class SettingsViewModel : ObservableObject
     private void Cancel()
     {
         RequestClose?.Invoke(false);
+    }
+
+    /// <summary>ホットキーをデフォルト値に戻す (Phase 4-C)。</summary>
+    [RelayCommand]
+    private void ResetHotKeys()
+    {
+        // AppConfig.CreateDefault() のデフォルト値を使用
+        var defaults = AppConfig.CreateDefault();
+
+        HotKeyStartTask = defaults.HotKeyStartTask;
+        HotKeyStartTaskEnabled = defaults.HotKeyStartTaskEnabled;
+        HotKeyEndTask = defaults.HotKeyEndTask;
+        HotKeyEndTaskEnabled = defaults.HotKeyEndTaskEnabled;
+        HotKeyShowWindow = defaults.HotKeyShowWindow;
+        HotKeyShowWindowEnabled = defaults.HotKeyShowWindowEnabled;
     }
 }

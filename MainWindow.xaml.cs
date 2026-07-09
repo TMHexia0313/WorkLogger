@@ -543,18 +543,32 @@ public partial class MainWindow : Window
     /// </remarks>
     private void InitializeHotKeys()
     {
-        // ウィンドウハンドル取得 (Loaded 後なので確定)
+        if (_config is null) return;
+
         var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
 
         _hotKeyManager = new HotKeyManager(handle);
         _hotKeyManager.HotKeyPressed += OnHotKeyPressed;
 
-        bool ok = _hotKeyManager.RegisterDefaults();
-        if (!ok)
+        // config からホットキー登録
+        var failed = _hotKeyManager.RegisterFromConfig(
+            _config.HotKeyStartTask, _config.HotKeyStartTaskEnabled,
+            _config.HotKeyEndTask, _config.HotKeyEndTaskEnabled,
+            _config.HotKeyShowWindow, _config.HotKeyShowWindowEnabled);
+
+        // 競合等で失敗したホットキーがあれば通知
+        if (failed.Count > 0)
         {
-            // 一部のホットキーが競合して登録失敗
+            var names = string.Join(", ", failed);
             System.Diagnostics.Debug.WriteLine(
-                "[MainWindow] 一部のホットキー登録に失敗 (競合の可能性)");
+                $"[MainWindow] ホットキー登録失敗 (競合の可能性): {names}");
+
+            // トレイ通知でユーザーに知らせる
+            _trayIcon?.ShowBalloonTip(
+                "ホットキー登録失敗",
+                $"一部のホットキーが登録できませんでした (競合の可能性)。\n" +
+                $"設定画面で変更してください。",
+                Hardcodet.Wpf.TaskbarNotification.BalloonIcon.Warning);
         }
     }
 

@@ -23,12 +23,24 @@
 /// メイン画面に表示する最近のエントリ件数。
 /// デフォルト: <c>20</c>
 /// </param>
+/// <param name="HotKeyStartTask">作業開始のグローバルホットキー。デフォルト Ctrl+Shift+Alt+S (ADR-0026)。</param>
+/// <param name="HotKeyEndTask">作業終了のグローバルホットキー。デフォルト Ctrl+Shift+Alt+E。</param>
+/// <param name="HotKeyShowWindow">ウィンドウ表示のグローバルホットキー。デフォルト Ctrl+Shift+Alt+W。</param>
+/// <param name="HotKeyStartTaskEnabled">作業開始ホットキーの有効/無効。</param>
+/// <param name="HotKeyEndTaskEnabled">作業終了ホットキーの有効/無効。</param>
+/// <param name="HotKeyShowWindowEnabled">ウィンドウ表示ホットキーの有効/無効。</param>
 public record AppConfig(
     string DataDirectory,
     string LogsDirectory, 
     int BusinessDayCutoffHour,
     bool WarnOnBusinessDayCrossover,
-    int RecentEntriesDisplayCount
+    int RecentEntriesDisplayCount,
+    string HotKeyStartTask = "Ctrl+Shift+Alt+S", 
+    string HotKeyEndTask = "Ctrl+Shift+Alt+E", 
+    string HotKeyShowWindow = "Ctrl+Shift+Alt+W", 
+    bool HotKeyStartTaskEnabled = true, 
+    bool HotKeyEndTaskEnabled = true, 
+    bool HotKeyShowWindowEnabled = true 
 )
 {
     /// <summary>
@@ -42,6 +54,12 @@ public record AppConfig(
         LogsDirectory: "./data/logs", // ← ★追加（後方互換）
         BusinessDayCutoffHour: 5,
         WarnOnBusinessDayCrossover: true,
-        RecentEntriesDisplayCount: 20
+        RecentEntriesDisplayCount: 20,
+        HotKeyStartTask: "Ctrl+Shift+Alt+S",
+        HotKeyEndTask: "Ctrl+Shift+Alt+E",
+        HotKeyShowWindow: "Ctrl+Shift+Alt+W",
+        HotKeyStartTaskEnabled: true,
+        HotKeyEndTaskEnabled: true,
+        HotKeyShowWindowEnabled: true
     );
 }

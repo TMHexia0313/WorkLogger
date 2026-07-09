@@ -86,4 +86,73 @@ public partial class SettingsWindow : Window
         // 入力される文字が全て数字かチェック
         e.Handled = !e.Text.All(char.IsDigit);
     }
+
+    /// <summary>
+    /// ホットキー TextBox でキーをキャプチャする (Phase 4-C)。
+    /// </summary>
+    /// <remarks>
+    /// PreviewKeyDown で押されたキーを検出し、"Ctrl+Shift+Alt+S" 形式で
+    /// 対応する ViewModel プロパティに設定する。
+    /// Tag でどのホットキーかを識別。
+    /// </remarks>
+    private void HotKeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;  // 通常のキー入力を抑制
+
+        // System キー (Alt 絡み) は SystemKey を見る
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+
+        // 修飾キー単体は無視 (Ctrl だけ押した等)
+        if (key is System.Windows.Input.Key.LeftCtrl or System.Windows.Input.Key.RightCtrl
+            or System.Windows.Input.Key.LeftShift or System.Windows.Input.Key.RightShift
+            or System.Windows.Input.Key.LeftAlt or System.Windows.Input.Key.RightAlt
+            or System.Windows.Input.Key.System)
+        {
+            return;
+        }
+
+        // A-Z, 0-9 のみ受け付ける
+        bool isValidKey =
+            (key >= System.Windows.Input.Key.A && key <= System.Windows.Input.Key.Z) ||
+            (key >= System.Windows.Input.Key.D0 && key <= System.Windows.Input.Key.D9);
+
+        if (!isValidKey)
+        {
+            return;  // 未対応キー
+        }
+
+        // 修飾キー文字列を構築
+        var modifiers = System.Windows.Input.Keyboard.Modifiers;
+        var parts = new System.Collections.Generic.List<string>();
+        if (modifiers.HasFlag(System.Windows.Input.ModifierKeys.Control)) parts.Add("Ctrl");
+        if (modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift)) parts.Add("Shift");
+        if (modifiers.HasFlag(System.Windows.Input.ModifierKeys.Alt)) parts.Add("Alt");
+
+        // 修飾キーが 1 つもない場合は無効 (グローバルホットキーには修飾必須)
+        if (parts.Count == 0)
+        {
+            return;
+        }
+
+        // キー名 (A-Z は D0-D9 でなくそのまま、数字は D0→0)
+        string keyName = key.ToString();
+        if (keyName.StartsWith("D") && keyName.Length == 2 && char.IsDigit(keyName[1]))
+        {
+            keyName = keyName[1].ToString();  // D5 → 5
+        }
+        parts.Add(keyName);
+
+        var hotKeyText = string.Join("+", parts);
+
+        // Tag でどのホットキーか識別し、ViewModel を更新
+        if (sender is System.Windows.Controls.TextBox tb && tb.Tag is string tag)
+        {
+            switch (tag)
+            {
+                case "StartTask": ViewModel.HotKeyStartTask = hotKeyText; break;
+                case "EndTask": ViewModel.HotKeyEndTask = hotKeyText; break;
+                case "ShowWindow": ViewModel.HotKeyShowWindow = hotKeyText; break;
+            }
+        }
+    }
 }

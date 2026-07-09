@@ -7,7 +7,7 @@
         xmlns:conv="clr-namespace:WorkLogger.Converters"
         mc:Ignorable="d"
         Title="設定"
-        Height="380"
+        Height="620"
         Width="500"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -17,6 +17,7 @@
     </Window.Resources>
     <Grid Margin="15">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -35,7 +36,7 @@
                          VerticalContentAlignment="Center"
                          Margin="0,0,8,0" />
                 <Button Content="参照..."
-                        Width="70" Height="28"
+                        Width="65" Height="28"
                         Command="{Binding SelectFolderCommand}" />
             </StackPanel>
             <TextBlock Text="※変更時は既存データをコピーします (元データは残ります)"
@@ -81,10 +82,67 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Row 4: スペーサー (空) -->
+        <!-- Row 4: ホットキー設定 (Phase 4-C) -->
+        <GroupBox Grid.Row="4" Header="グローバルホットキー" Margin="0,0,0,15" Padding="10">
+            <StackPanel>
+                <!-- 作業開始 -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <CheckBox Content="作業開始"
+                      IsChecked="{Binding HotKeyStartTaskEnabled}"
+                      Width="90" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding HotKeyStartTask, Mode=OneWay}"
+                     Width="280" Height="28"
+                     IsReadOnly="True"
+                     VerticalContentAlignment="Center"
+                     Tag="StartTask"
+                     PreviewKeyDown="HotKeyBox_PreviewKeyDown"
+                     ToolTip="クリックしてキーを押してください" />
+                </StackPanel>
 
-        <!-- Row 5: ボタン -->
-        <StackPanel Grid.Row="5"
+                <!-- 作業終了 -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <CheckBox Content="作業終了"
+                      IsChecked="{Binding HotKeyEndTaskEnabled}"
+                      Width="90" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding HotKeyEndTask, Mode=OneWay}"
+                     Width="280" Height="28"
+                     IsReadOnly="True"
+                     VerticalContentAlignment="Center"
+                     Tag="EndTask"
+                     PreviewKeyDown="HotKeyBox_PreviewKeyDown"
+                     ToolTip="クリックしてキーを押してください" />
+                </StackPanel>
+
+                <!-- ウィンドウ表示 -->
+                <StackPanel Orientation="Horizontal">
+                    <CheckBox Content="画面表示"
+                      IsChecked="{Binding HotKeyShowWindowEnabled}"
+                      Width="90" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding HotKeyShowWindow, Mode=OneWay}"
+                     Width="280" Height="28"
+                     IsReadOnly="True"
+                     VerticalContentAlignment="Center"
+                     Tag="ShowWindow"
+                     PreviewKeyDown="HotKeyBox_PreviewKeyDown"
+                     ToolTip="クリックしてキーを押してください" />
+                </StackPanel>
+
+                <Grid Margin="0,8,0,0">
+                    <TextBlock Text="※クリックしてキーを押すと変更。次回起動時に反映。"
+               FontSize="11" Foreground="Gray"
+               VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button Content="デフォルトに戻す"
+            Width="120" Height="26"
+            HorizontalAlignment="Right"
+            Command="{Binding ResetHotKeysCommand}" />
+                </Grid>
+            </StackPanel>
+        </GroupBox>
+        
+        <!-- Row 5: スペーサー (空) -->
+
+        <!-- Row 6: ボタン -->
+        <StackPanel Grid.Row="6"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right">
             <Button Content="保存"

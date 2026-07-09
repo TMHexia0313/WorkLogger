@@ -74,17 +74,98 @@ public class HotKeyManager : IDisposable
     // ─── ホットキー登録 ───
 
     /// <summary>
-    /// デフォルトのホットキー (Ctrl+Shift+Alt+S/E/W) を登録する。
+    /// config のホットキー設定から登録する (Phase 4-C)。
     /// </summary>
-    /// <returns>全て登録成功なら true。</returns>
-    public bool RegisterDefaults()
+    /// <param name="startTaskKey">作業開始キー文字列 (例: "Ctrl+Shift+Alt+S")。</param>
+    /// <param name="startTaskEnabled">作業開始ホットキーの有効/無効。</param>
+    /// <param name="endTaskKey">作業終了キー文字列。</param>
+    /// <param name="endTaskEnabled">作業終了ホットキーの有効/無効。</param>
+    /// <param name="showWindowKey">ウィンドウ表示キー文字列。</param>
+    /// <param name="showWindowEnabled">ウィンドウ表示ホットキーの有効/無効。</param>
+    /// <returns>登録に失敗したホットキーの ID リスト (競合等)。空なら全成功。</returns>
+    public List<HotKeyId> RegisterFromConfig(
+        string startTaskKey, bool startTaskEnabled,
+        string endTaskKey, bool endTaskEnabled,
+        string showWindowKey, bool showWindowEnabled)
     {
-        // 仮想キーコード: S=0x53, E=0x45, W=0x57
-        bool ok = true;
-        ok &= RegisterHotKey(_windowHandle, (int)HotKeyId.StartTask, MOD_CTRL_SHIFT_ALT, 0x53); // S
-        ok &= RegisterHotKey(_windowHandle, (int)HotKeyId.EndTask, MOD_CTRL_SHIFT_ALT, 0x45);   // E
-        ok &= RegisterHotKey(_windowHandle, (int)HotKeyId.ShowWindow, MOD_CTRL_SHIFT_ALT, 0x57); // W
-        return ok;
+        var failed = new List<HotKeyId>();
+
+        // 各ホットキーを登録 (有効な場合のみ)
+        if (startTaskEnabled && !TryRegister(HotKeyId.StartTask, startTaskKey))
+            failed.Add(HotKeyId.StartTask);
+
+        if (endTaskEnabled && !TryRegister(HotKeyId.EndTask, endTaskKey))
+            failed.Add(HotKeyId.EndTask);
+
+        if (showWindowEnabled && !TryRegister(HotKeyId.ShowWindow, showWindowKey))
+            failed.Add(HotKeyId.ShowWindow);
+
+        return failed;
+    }
+
+    /// <summary>
+    /// キー文字列をパースして登録を試みる。
+    /// </summary>
+    private bool TryRegister(HotKeyId id, string keyText)
+    {
+        if (!TryParseHotKey(keyText, out var modifiers, out var vk))
+        {
+            return false;  // パース失敗
+        }
+        return RegisterHotKey(_windowHandle, (int)id, modifiers, vk);
+    }
+
+    /// <summary>
+    /// "Ctrl+Shift+Alt+S" 形式の文字列を修飾キーと仮想キーコードに変換する。
+    /// </summary>
+    /// <returns>パース成功なら true。</returns>
+    public static bool TryParseHotKey(string keyText, out uint modifiers, out uint vk)
+    {
+        modifiers = 0;
+        vk = 0;
+
+        if (string.IsNullOrWhiteSpace(keyText))
+        {
+            return false;
+        }
+
+        var parts = keyText.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            return false;
+        }
+
+        // 最後の要素がキー、それ以外が修飾キー
+        var keyPart = parts[^1];
+
+        foreach (var part in parts[..^1])
+        {
+            switch (part.ToUpperInvariant())
+            {
+                case "CTRL": modifiers |= MOD_CONTROL; break;
+                case "SHIFT": modifiers |= MOD_SHIFT; break;
+                case "ALT": modifiers |= MOD_ALT; break;
+                default: return false;  // 不明な修飾キー
+            }
+        }
+
+        // キー部分を仮想キーコードに変換 (A-Z, 0-9)
+        if (keyPart.Length == 1)
+        {
+            char c = char.ToUpperInvariant(keyPart[0]);
+            if (c >= 'A' && c <= 'Z')
+            {
+                vk = (uint)c;  // A=0x41 ... Z=0x5A
+                return true;
+            }
+            if (c >= '0' && c <= '9')
+            {
+                vk = (uint)c;  // 0=0x30 ... 9=0x39
+                return true;
+            }
+        }
+
+        return false;  // 未対応のキー
     }
 
     // ─── メッセージフック ───

@@ -3810,3 +3810,100 @@ _source?.RemoveHook(WndProc);
 - Win32 RegisterHotKey: https://learn.microsoft.com/ja-jp/windows/win32/api/winuser/nf-winuser-registerhotkey
 
 ---
+
+## 2026-07-07 (Day 26: Phase 4-C - ホットキー設定 UI、Phase 4 完成)
+
+### 学習ゴール
+
+Phase 4 の最終段階として、ホットキー設定 UI を実装。
+キーキャプチャ、config 保存、競合検出、個別 ON/OFF、デフォルト復元。
+
+### 理解したこと
+
+#### キーキャプチャ (PreviewKeyDown)
+
+```csharp
+private void HotKeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+{
+    e.Handled = true;  // 通常入力を抑制
+    var key = e.Key == Key.System ? e.SystemKey : e.Key;  // Alt 対応
+    // 修飾キー単体は無視、修飾必須、A-Z/0-9 のみ
+    var text = string.Join("+", parts);  // "Ctrl+Alt+1"
+}
+```
+
+#### 文字列 ⇄ Win32 コード変換
+
+"Ctrl+Shift+Alt+S" を split して修飾キー + 仮想キーコードに:
+```csharp
+"Ctrl" → MOD_CONTROL, "S" → 0x53
+```
+
+範囲演算子 parts[^1] (キー) と parts[..^1] (修飾キー)。
+
+#### 個別 ON/OFF (有効フラグ)
+
+各ホットキーに Enabled フラグ:
+- 競合時に該当キーだけ無効化
+- 有効フラグ false なら RegisterHotKey しない
+
+#### デフォルト復元 (CreateDefault 再利用)
+
+```csharp
+var defaults = AppConfig.CreateDefault();
+HotKeyStartTask = defaults.HotKeyStartTask;
+```
+
+デフォルト定義は CreateDefault の 1 箇所 (DRY)。
+
+#### 競合検出
+
+RegisterHotKey が false → 失敗 ID リストを返す:
+```csharp
+public List<HotKeyId> RegisterFromConfig(...)
+{
+    if (enabled && !TryRegister(id, key)) failed.Add(id);
+    return failed;
+}
+```
+
+起動時に失敗があればバルーン通知。
+
+#### Tag によるホットキー識別
+
+XAML の Tag="StartTask" で、どの TextBox か識別:
+```csharp
+if (tb.Tag is string tag)
+    switch (tag) { case "StartTask": ... }
+```
+
+### Hexia の 2 つの提案
+
+- 「個別無効化オプション」→ 有効フラグ 3 つ
+- 「デフォルトに戻すボタン」→ ResetHotKeys コマンド
+
+「セーフティネット」の一貫した追求 (Phase 3-A コピー、3-C バックアップに続く)。
+
+### Phase 4 完成 🎉
+
+- ✅ 4-A: タスクトレイ常駐
+- ✅ 4-B: グローバルホットキー
+- ✅ 4-C: ホットキー設定 UI ← 今回
+
+「常駐 + どこからでも記録 + フルカスタマイズ」の常駐アプリ完成。
+
+### Phase 4 で習得した技術
+
+- Hardcodet.NotifyIcon.Wpf (タスクトレイ)
+- Win32 P/Invoke (RegisterHotKey)
+- HwndSource メッセージフック
+- バルーン通知
+- キーキャプチャ (PreviewKeyDown)
+- 文字列 ⇄ Win32 コード変換
+
+### 参考リンク
+
+- Microsoft Learn (KeyEventArgs): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.input.keyeventargs
+
+---
+``
