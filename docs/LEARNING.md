@@ -3377,3 +3377,117 @@ Phase 2.3 で学んだ全パターンを 1 つの ViewModel に統合。
 - Microsoft Learn (PreviewTextInput): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.uielement.previewtextinput
 
 ---
+
+## 2026-07-07 (Day 22: Phase 3-B - プロジェクトマスタ編集、CRUD)
+
+### 学習ゴール
+
+Phase 3 の第 2 弾として、プロジェクトマスタの GUI 編集 (CRUD) を実装する。
+論理削除、record の可変ラッパー、DataTrigger を学ぶ。
+
+### 理解したこと
+
+#### CRUD 操作
+
+- Create: プロジェクト追加 (Add Command)
+- Read: 一覧表示 (ObservableCollection)
+- Update: 編集 (Binding、可変 ViewModel)
+- Delete: 論理削除 (IsActive=false)
+
+Phase 3-A (設定、値の書き換えのみ) より複雑。項目の追加/削除が加わる。
+
+#### record の可変ラッパー (ProjectItemViewModel)
+
+**課題**: ProjectMaster は record (不変) → Binding 編集できない。
+
+**解決**: 可変 ViewModel でラップ。
+```csharp
+public partial class ProjectItemViewModel : ObservableObject
+{
+    [ObservableProperty] private string _id;
+    [ObservableProperty] private string _displayName;
+    // ...
+    public ProjectItemViewModel(ProjectMaster master) { ... }  // record → VM
+    public ProjectMaster ToModel() { ... }                      // VM → record
+}
+```
+
+Phase 2.3-8 の HistoryItemViewModel と同じ発想 (record を VM で包む)。
+
+#### 論理削除 (IsActive フラグ)
+
+物理削除せず IsActive=false にする (ADR-0024):
+- 過去エントリの DisplayName 解決を保つ (トレーサビリティ)
+- 新規作業開始 ComboBox は IsActive=true のみ (フィルタ)
+- 後方互換: bool IsActive = true (既存 JSON に無くても有効扱い)
+
+#### Activities の改行区切り編集 (判断 B)
+
+ネストした DataGrid を避け、改行区切りテキストで編集:
+```csharp
+// record → VM
+_activitiesText = string.Join(Environment.NewLine, master.Activities);
+// VM → record
+var activities = ActivitiesText
+    .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+    .Select(a => a.Trim())
+    .Where(a => !string.IsNullOrEmpty(a))
+    .ToList();
+```
+
+#### DataTrigger (状態に応じたスタイル変化)
+
+一覧で無効プロジェクトをグレー表示:
+```xml
+<DataTrigger Binding="{Binding IsActive}" Value="False">
+    <Setter Property="Foreground" Value="Gray" />
+    <Setter Property="FontStyle" Value="Italic" />
+</DataTrigger>
+```
+
+Phase 2.3-7 の予測 3 で選択肢だった C (DataTrigger) を実装で体感。
+
+### 詰まったこと
+
+#### バグ 1: DataContext 切り替えの落とし穴
+
+**症状**: 編集フォームで `SelectedProject property not found` の例外。
+
+**原因**: StackPanel で
+- DataContext="{Binding SelectedProject}" (中身用)
+- IsEnabled="{Binding SelectedProject, ...}" (親 VM 参照)
+を両方指定 → DataContext 切替後、IsEnabled が SelectedProject を見失う。
+
+**対処**: IsEnabled を親要素 (GroupBox) に移動。
+DataContext 切替前の要素なら親 VM のプロパティが見える。
+
+**教訓**: DataContext を切り替える要素では、親 VM のプロパティは参照不可。
+
+#### バグ 2 → 設計改善: トグルボタンの計算プロパティ問題
+
+**症状**: 一覧の無効化/有効化ボタンのラベルが選択時に切り替わらない。
+
+**原因**: ToggleActiveButtonText (計算プロパティ) が
+SelectedProject.IsActive (ネストプロパティ) を参照 → 通知が不安定。
+
+**Hexia の気づき**: 「編集側に有効/無効 CheckBox があるなら、
+一覧側の無効化ボタンいらなくね?」
+
+**設計改善**: トグルボタンを廃止、CheckBox に一本化。
+- 「1 操作 = 1 UI」の原則
+- 計算プロパティ問題も消滅 (バグの原因ごと削除)
+
+**教訓**: バグを直すより、バグの原因 (冗長な UI) を消す。YAGNI の実践。
+
+### Phase 3 の進捗
+
+- ✅ 3-A: 設定画面
+- ✅ 3-B: プロジェクトマスタ編集 ← 今回
+- ⬜ 3-C: 履歴編集
+
+### 参考リンク
+
+- Microsoft Learn (DataTrigger): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/data/how-to-create-a-datatrigger
+- Microsoft Learn (DataContext): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/data/data-binding-overview
+
+---

@@ -1107,3 +1107,58 @@ Hexia の設計思想 (Linux FHS 的な整理):
 
 Phase 3-A では logs のみ分離。config/projects の exe 同居化、
 current の AppData 移行は段階的に実装する。
+
+---
+## ADR-0024: プロジェクトの論理削除と UI 設計 (Phase 3-B)
+
+### 状況
+プロジェクトマスタの GUI 編集 (CRUD) を実装するにあたり、
+削除の扱いと編集 UI を検討した。
+
+### 決定 1: 論理削除 (IsActive フラグ)
+
+物理削除ではなく IsActive=false で論理削除する。
+
+**理由 (Hexia の判断)**:
+- 過去エントリの ProjectId から DisplayName を解決可能に保つ
+- トレーサビリティ (監査時に「どのプロジェクトだったか」が分かる)
+- 「過去データを見る時に消えてるとわけわからん」
+
+**影響**:
+- ProjectMaster に IsActive 追加 (デフォルト true、後方互換)
+- 新規作業開始 ComboBox は IsActive=true のみ (TaskStartViewModel でフィルタ)
+- プロジェクトマスタ編集画面は全件表示 (無効も管理)
+- DisplayName 解決は IsActive 問わず全件から
+
+### 決定 2: record の編集は可変 ViewModel でラップ
+
+ProjectMaster (record、不変) を直接 Binding 編集できないため、
+ProjectItemViewModel (可変) でラップ。保存時に ToModel() で record に戻す。
+
+Phase 2.3-8 の HistoryItemViewModel と同じ発想。
+
+### 決定 3: 有効/無効は CheckBox に一本化 (UI 冗長排除)
+
+当初は一覧側にトグルボタン (無効化/有効化) を設けたが、
+編集フォームの「有効」CheckBox と機能重複するため削除。
+
+**Hexia の判断**: 「編集側にチェックボックスがあるなら、
+一覧側の無効化ボタンいらなくね?」
+
+**結果**:
+- 一覧側は「追加」ボタンのみ
+- 有効/無効は編集フォームの CheckBox で切り替え
+- 一覧の DataTrigger でグレー表示 (論理削除の視覚化)
+- 「1 操作 = 1 UI」の原則
+
+### 決定 4: Activities は改行区切りテキスト編集
+
+作業分類 (Activities) はネストした DataGrid ではなく、
+改行区切りの複数行 TextBox で編集 (実装の簡潔さ優先)。
+
+### 実装時の学び
+
+- DataContext 切り替えの落とし穴 (IsEnabled が親プロパティを見失う)
+    → IsEnabled を親要素 (GroupBox) に移動して解決
+- 計算プロパティ vs DataTrigger (ネストプロパティの監視は DataTrigger が確実)
+    → 最終的に CheckBox 一本化で計算プロパティ自体が不要に
