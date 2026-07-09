@@ -33,6 +33,12 @@
                            FontSize="14" Foreground="DarkBlue" />
                     </MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="プロジェクト編集(_P)" Click="ShowProjectMasterMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE8FC;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14" Foreground="DarkGreen" />
+                    </MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="設定(_O)" Click="ShowSettingsMenuItem_Click">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets"

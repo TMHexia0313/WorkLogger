@@ -22,4 +22,10 @@ public interface IProjectRepository
     /// プロジェクトマスタファイルのパースに失敗した場合。
     /// </exception>
     Task<IReadOnlyList<ProjectMaster>> LoadAllAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// 全プロジェクトマスタを保存する (Phase 3-B)。
+    /// </summary>
+    /// <param name="projects">保存するプロジェクトマスタの一覧。</param>
+    /// <param name="cancellationToken">キャンセル要求トークン。</param>
+    Task SaveAsync(IReadOnlyList<ProjectMaster> projects, CancellationToken cancellationToken = default);
 }

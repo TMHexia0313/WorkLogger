@@ -68,9 +68,9 @@ public class ProjectRepository : IProjectRepository
     /// <summary>
     /// プロジェクトマスタリストをファイルに書き込む（内部利用）。
     /// </summary>
-    private async Task SaveAsync(
+    public async Task SaveAsync(
         IReadOnlyList<ProjectMaster> projects,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
 

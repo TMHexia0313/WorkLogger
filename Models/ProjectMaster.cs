@@ -17,5 +17,6 @@ public record ProjectMaster(
     string Id,
     string DisplayName,
     string? RedmineProjectId,
-    IReadOnlyList<string> Activities
+    IReadOnlyList<string> Activities,
+    bool IsActive = true
 );

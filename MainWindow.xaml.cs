@@ -226,6 +226,44 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 「プロジェクト編集」メニュー項目クリック時のハンドラ (Phase 3-B)。
+    /// </summary>
+    private async void ShowProjectMasterMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_projectRepo is null)
+        {
+            MessageBox.Show(
+                "プロジェクトリポジトリが初期化されていません。",
+                "エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        // 最新のプロジェクト一覧を読み込み (IsActive 問わず全件)
+        var projects = await _projectRepo.LoadAllAsync();
+
+        var viewModel = new ProjectMasterViewModel(projects, _projectRepo);
+        var window = new ProjectMasterWindow(viewModel)
+        {
+            Owner = this
+        };
+
+        var result = window.ShowDialog();
+
+        if (result == true)
+        {
+            // 保存された場合、MainWindow のプロジェクト一覧も更新
+            // (次回作業開始時に反映されるよう _projects を再読み込み)
+            _projects = await _projectRepo.LoadAllAsync();
+            _viewModel?.SetProjects(_projects);
+
+            System.Diagnostics.Debug.WriteLine(
+                "[MainWindow] プロジェクトマスタが更新されました");
+        }
+    }
+
+    /// <summary>
     /// 「設定」メニュー項目クリック時のハンドラ (Phase 3-A)。
     /// </summary>
     private void ShowSettingsMenuItem_Click(object sender, RoutedEventArgs e)

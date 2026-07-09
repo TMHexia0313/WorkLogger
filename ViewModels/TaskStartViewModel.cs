@@ -80,7 +80,7 @@ public partial class TaskStartViewModel : ObservableObject
     /// <param name="projects">プロジェクトマスタ一覧 (依存性注入)。</param>
     public TaskStartViewModel(IReadOnlyList<ProjectMaster> projects)
     {
-        Projects = projects;
+        Projects = projects.Where(p => p.IsActive).ToList(); ;
         // 最初のプロジェクトを初期選択 (Phase 1 の TaskStartDialog と同じ動作)
         SelectedProject = projects.FirstOrDefault();
     }
