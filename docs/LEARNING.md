@@ -3585,3 +3585,108 @@ Phase 3 全体で「動く」より「正しい」を追求:
 - Microsoft Learn (File.WriteAllLinesAsync): https://learn.microsoft.com/ja-jp/dotnet/api/system.io.file.writealllinesasync
 
 ---
+
+## 2026-07-07 (Day 24: Phase 4-A - タスクトレイ常駐)
+
+### 学習ゴール
+
+Phase 4 の第 1 弾として、タスクトレイ常駐を実装。
+Hardcodet.NotifyIcon.Wpf で常駐アプリ化する。
+
+### 理解したこと
+
+#### Hardcodet.NotifyIcon.Wpf
+
+WPF にはタスクトレイ機能が標準で無いため、NuGet パッケージを使用:
+```csharp
+_trayIcon = new TaskbarIcon
+{
+    Icon = new System.Drawing.Icon(iconStream),
+    ToolTipText = "WorkLogger"
+};
+```
+
+3 つ目の外部ライブラリ (ClosedXML, CommunityToolkit.Mvvm に続く)。
+
+#### アイコンの 3 箇所適用
+
+1 つの .ico を 3 箇所に:
+- **exe アイコン**: .csproj の `<ApplicationIcon>Assets\app.ico</ApplicationIcon>`
+- **タイトルバー**: ApplicationIcon の副次効果
+- **トレイアイコン**: pack URI でリソース読み込み
+
+```csharp
+var iconUri = new Uri("pack://application:,,,/Assets/app.ico");
+var iconStream = Application.GetResourceStream(iconUri)?.Stream;
+_trayIcon.Icon = new System.Drawing.Icon(iconStream);
+```
+
+#### pack URI (WPF リソース参照)
+
+`pack://application:,,,/Assets/app.ico` で埋め込みリソースを参照。
+.csproj に `<Resource Include="Assets\app.ico" />` でビルドに含める。
+
+#### × ボタン → トレイ格納 (常駐化の核心)
+
+Window.Closing で終了をキャンセルして Hide:
+```csharp
+private bool _isExit = false;
+
+private void MainWindow_Closing(object? sender, CancelEventArgs e)
+{
+    if (!_isExit)
+    {
+        e.Cancel = true;  // 終了キャンセル
+        Hide();           // トレイ格納
+    }
+}
+```
+
+**_isExit フラグで "× 格納" と "完全終了" を分離**:
+- × ボタン: _isExit=false → Cancel + Hide
+- トレイ「終了」: _isExit=true → 通常終了
+
+#### 既存 Closed 処理との整合
+
+Phase 2.3-7 の MainWindow_Closed (StopTimer) との共存:
+- × 格納: Closing で Cancel → Closed 発火せず → Timer 継続
+- 完全終了: _isExit=true → Closed 発火 → StopTimer
+
+「型を見る」で既存処理を確認し、整合する実装。
+
+#### トレイアイコンの Dispose (ゴースト防止)
+
+```csharp
+private void ExitApplication()
+{
+    _isExit = true;
+    _trayIcon?.Dispose();  // ← トレイアイコン破棄
+    Application.Current.Shutdown();
+}
+```
+
+Dispose しないと終了後もトレイにアイコンが残る (ゴースト)。
+
+#### メニューの終了も ExitApplication に
+
+メニュー「終了」が Close() だと × と同じ (トレイ格納) になるため、
+ExitApplication() を呼ぶよう修正 (完全終了)。
+
+### Phase 4 の進捗
+
+- ✅ 4-A: タスクトレイ常駐 ← 今回
+- ⬜ 4-B: グローバルホットキー (Win32 RegisterHotKey)
+- ⬜ 4-C: ホットキー設定 UI
+
+### Hexia の設計への貢献
+
+- 自作アイコン (別セッションで生成) を採用、統一ブランディング
+- ホットキー競合の懸念を事前察知 → 設定変更可能 (4-C) の方針
+- 既存 Closed 処理との整合性を確認
+
+### 参考リンク
+
+- Hardcodet.NotifyIcon.Wpf: https://github.com/hardcodet/wpf-notifyicon
+- Microsoft Learn (pack URI): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/app-development/pack-uris-in-wpf
+
+---

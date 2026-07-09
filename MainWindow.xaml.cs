@@ -35,11 +35,14 @@ public partial class MainWindow : Window
     private IReadOnlyList<ProjectMaster> _projects = Array.Empty<ProjectMaster>();
 
     private MainViewModel? _viewModel;
+    private Hardcodet.Wpf.TaskbarNotification.TaskbarIcon? _trayIcon;
+    private bool _isExit = false;  // 完全終了フラグ (× 格納 vs 終了の判別)
 
     public MainWindow()
     {
         InitializeComponent();
         Loaded += MainWindow_Loaded;
+        Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
     }
 
@@ -81,6 +84,7 @@ public partial class MainWindow : Window
 
             System.Diagnostics.Debug.WriteLine(
                 $"[MainWindow] 初期化完了: State={_tracker.State}, Projects={_projects.Count}件");
+            InitializeTrayIcon();
         }
         catch (Exception ex)
         {
@@ -130,6 +134,24 @@ public partial class MainWindow : Window
     private void MainWindow_Closed(object? sender, EventArgs e)
     {
         _viewModel?.StopTimer();
+    }
+
+    /// <summary>
+    /// ウィンドウを閉じる操作 (× ボタン) の処理 (Phase 4-A)。
+    /// </summary>
+    /// <remarks>
+    /// × ボタンでは終了せず、タスクトレイに格納する (常駐化)。
+    /// 完全終了はトレイメニューの「終了」からのみ (_isExit フラグで判別)。
+    /// </remarks>
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!_isExit)
+        {
+            // × ボタン: 終了をキャンセルしてトレイに格納
+            e.Cancel = true;
+            Hide();
+        }
+        // _isExit = true の場合は通常通り終了 (Closed → StopTimer)
     }
 
     // ─── 起動時リカバリ (Phase 2.3-4 で MVVM 化済みの Dialog を使用) ───
@@ -342,7 +364,7 @@ public partial class MainWindow : Window
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        Close();
+        ExitApplication();
     }
 
     // ─── フォーマットヘルパー (リカバリ/業務日跨ぎダイアログ用) ───
@@ -384,5 +406,80 @@ public partial class MainWindow : Window
     private static string FormatCurrentBusinessDate(DateOnly currentBusinessDate)
     {
         return $"現在の業務日: {currentBusinessDate:yyyy-MM-dd}";
+    }
+
+    /// <summary>
+    /// タスクトレイアイコンを初期化する (Phase 4-A)。
+    /// </summary>
+    /// <remarks>
+    /// アイコンは暫定的にシステムアイコンを使用。
+    /// 将来、専用の .ico に差し替え予定。
+    /// </remarks>
+    private void InitializeTrayIcon()
+    {
+        _trayIcon = new Hardcodet.Wpf.TaskbarNotification.TaskbarIcon
+        {
+            ToolTipText = "WorkLogger"
+        };
+
+        // app.ico を読み込み
+        var iconUri = new Uri("pack://application:,,,/Assets/app.ico");
+        var iconStream = System.Windows.Application.GetResourceStream(iconUri)?.Stream;
+        if (iconStream is not null)
+        {
+            _trayIcon.Icon = new System.Drawing.Icon(iconStream);
+        }
+
+        // ダブルクリックでウィンドウ表示
+        _trayIcon.TrayMouseDoubleClick += (s, e) => ShowMainWindow();
+
+        // 右クリックメニュー (Phase 4A-3)
+        _trayIcon.ContextMenu = BuildTrayContextMenu();
+    }
+
+    /// <summary>
+    /// トレイアイコンの右クリックメニューを構築する (Phase 4A-3)。
+    /// </summary>
+    private System.Windows.Controls.ContextMenu BuildTrayContextMenu()
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+
+        // 「開く」
+        var openItem = new System.Windows.Controls.MenuItem { Header = "開く(_O)" };
+        openItem.Click += (s, e) => ShowMainWindow();
+        menu.Items.Add(openItem);
+
+        // 区切り線
+        menu.Items.Add(new System.Windows.Controls.Separator());
+
+        // 「終了」
+        var exitItem = new System.Windows.Controls.MenuItem { Header = "終了(_X)" };
+        exitItem.Click += (s, e) => ExitApplication();
+        menu.Items.Add(exitItem);
+
+        return menu;
+    }
+
+    /// <summary>
+    /// アプリケーションを完全に終了する (Phase 4A-3)。
+    /// </summary>
+    /// <remarks>
+    /// トレイアイコンを破棄してから終了 (アイコンが残らないように)。
+    /// </remarks>
+    private void ExitApplication()
+    {
+        _isExit = true;
+        _trayIcon?.Dispose();
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// メインウィンドウを表示して前面に持ってくる。
+    /// </summary>
+    private void ShowMainWindow()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
     }
 }
