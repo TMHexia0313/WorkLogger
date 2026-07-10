@@ -3906,4 +3906,88 @@ if (tb.Tag is string tag)
 - Microsoft Learn (KeyEventArgs): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.input.keyeventargs
 
 ---
-``
+
+## 2026-07-10 (Day 27: Phase 5 - アイドルリマインダー、記録し忘れ防止)
+
+### 学習ゴール
+
+Phase 5 として、記録し忘れ防止のアイドルリマインダーを実装。
+
+### 理解したこと
+
+#### 状態滞留検出 (Win32 不要、Hexia の設計)
+
+当初 Win32 GetLastInputInfo (PC 操作のアイドル) を想定したが、
+Hexia の指摘で「状態滞留」検出に変更:
+
+- 検出したいのは「開始し忘れて放置」
+- Recording 中のアイドルは問題なし (会議)
+- → PC 操作でなく「状態が変わってから N 分」で検出
+- → DispatcherTimer だけ、Win32 不要
+
+「複雑な手段 (Win32) の前に本質 (状態の経過時間) を見る」。
+
+#### IdleMonitor の実装
+
+```csharp
+public void NotifyStateChanged(TrackerState newState)
+{
+    _currentState = newState;
+    _lastStateChangeTime = DateTimeOffset.Now;  // 時刻記録
+    _notifyCount = 0;                            // リセット
+}
+
+private void OnTimerTick(...)
+{
+    if (_currentState == TrackerState.Recording) return;  // 会議 OK
+    var elapsed = (DateTimeOffset.Now - _lastStateChangeTime).TotalMinutes;
+    var nextThreshold = _reminderMinutes * (_notifyCount + 1);
+    if (elapsed >= nextThreshold)
+    {
+        _notifyCount++;
+        if (_notifyCount >= _maxCount) MaxCountReached?.Invoke(...);
+        else ReminderTriggered?.Invoke(...);
+    }
+}
+```
+
+#### VM → View の状態変化通知
+
+MainViewModel の SyncFromTracker で StateChanged イベント発火:
+```csharp
+CurrentState = _tracker.State;
+StateChanged?.Invoke(CurrentState);  // View が IdleMonitor に伝達
+```
+
+#### バルーンクリックの状態別動作
+
+- Idle → 業務開始 (即) + 完了バルーン
+- Ready → ウィンドウ表示 + 作業開始ダイアログ
+
+TrayBalloonTipClicked イベントで処理。
+
+#### 段階的エスカレーション
+
+N 分ごと通知 → MaxCount 回で確認ダイアログ → No でアプリ終了。
+config で全部カスタマイズ可能。
+
+### 時短テストの工夫
+
+通知間隔を 1 分にして数分で全シナリオ確認
+(Phase 2.3-5 の「offset で誤魔化す」と同じ発想)。
+
+### Phase 5 完成 🎉
+
+「記録し忘れ防止」で WorkLogger が "気づかせてくれる" アプリに。
+
+### Hexia の設計力
+
+「Win32 使わなくても検出できるんじゃない?」の指摘が、
+実装を激シンプルにした (Win32 の複雑さを完全に回避)。
+Phase 3-B「ボタンいらなくね?」、3-C「: が面倒」に続く本質思考。
+
+### 参考リンク
+
+- なし (DispatcherTimer + 状態管理のみ、Phase 2.3-7 の応用)
+
+---

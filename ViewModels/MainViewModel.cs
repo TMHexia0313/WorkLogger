@@ -85,6 +85,8 @@ public partial class MainViewModel : ObservableObject
     public event Func<(string desc, string projId, string activity, string? redmine, string? notes)?>? RequestStartTaskDialog;
     /// <summary>エラー表示を View に要求 (MessageBox)。引数はタイトルとメッセージ。</summary>
     public event Action<string, string>? RequestShowError;
+    /// <summary>状態が変化したことを View に通知 (Phase 5、アイドル監視用)。</summary>
+    public event Action<TrackerState>? StateChanged;
 
     /// <summary>プロジェクト一覧の取得を View に要求 (ダイアログに渡す用)。</summary>
     public IReadOnlyList<ProjectMaster> Projects { get; private set; } = Array.Empty<ProjectMaster>();
@@ -182,6 +184,7 @@ public partial class MainViewModel : ObservableObject
     {
         // 状態を同期 (これで IsIdle/IsReady/IsRecording と各 Command の CanExecute が自動更新)
         CurrentState = _tracker.State;
+        StateChanged?.Invoke(CurrentState);
 
         // 業務情報テキスト更新
         UpdateBusinessInfoText();

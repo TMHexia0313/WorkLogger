@@ -29,6 +29,9 @@
 /// <param name="HotKeyStartTaskEnabled">作業開始ホットキーの有効/無効。</param>
 /// <param name="HotKeyEndTaskEnabled">作業終了ホットキーの有効/無効。</param>
 /// <param name="HotKeyShowWindowEnabled">ウィンドウ表示ホットキーの有効/無効。</param>
+/// <param name="IdleReminderEnabled">アイドルリマインダー (記録し忘れ通知) の有効/無効。</param>
+/// <param name="IdleReminderMinutes">通知間隔 (分)。この時間ごとに状態滞留を通知。</param>
+/// <param name="IdleReminderMaxCount">この回数通知しても状態が変わらなければ確認ダイアログを表示。</param>
 public record AppConfig(
     string DataDirectory,
     string LogsDirectory, 
@@ -40,7 +43,10 @@ public record AppConfig(
     string HotKeyShowWindow = "Ctrl+Shift+Alt+W", 
     bool HotKeyStartTaskEnabled = true, 
     bool HotKeyEndTaskEnabled = true, 
-    bool HotKeyShowWindowEnabled = true 
+    bool HotKeyShowWindowEnabled = true ,
+    bool IdleReminderEnabled = true,
+    int IdleReminderMinutes = 10, 
+    int IdleReminderMaxCount = 5 
 )
 {
     /// <summary>
@@ -60,6 +66,9 @@ public record AppConfig(
         HotKeyShowWindow: "Ctrl+Shift+Alt+W",
         HotKeyStartTaskEnabled: true,
         HotKeyEndTaskEnabled: true,
-        HotKeyShowWindowEnabled: true
+        HotKeyShowWindowEnabled: true,
+        IdleReminderEnabled: true,
+        IdleReminderMinutes: 10,
+        IdleReminderMaxCount: 5
     );
 }

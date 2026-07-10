@@ -57,6 +57,13 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _hotKeyShowWindow;
     [ObservableProperty] private bool _hotKeyShowWindowEnabled;
 
+    // ─── アイドルリマインダー設定 (Phase 5) ───
+
+    [ObservableProperty] private bool _idleReminderEnabled;
+    [ObservableProperty] private int _idleReminderMinutes;
+    [ObservableProperty] private int _idleReminderMaxCount;
+
+
     // ─── バリデーション ───
 
     /// <summary>cutoffHour が有効範囲 (0-23) か。</summary>
@@ -107,6 +114,10 @@ public partial class SettingsViewModel : ObservableObject
         _hotKeyEndTaskEnabled = currentConfig.HotKeyEndTaskEnabled;
         _hotKeyShowWindow = currentConfig.HotKeyShowWindow;
         _hotKeyShowWindowEnabled = currentConfig.HotKeyShowWindowEnabled;
+
+        _idleReminderEnabled = currentConfig.IdleReminderEnabled;
+        _idleReminderMinutes = currentConfig.IdleReminderMinutes;
+        _idleReminderMaxCount = currentConfig.IdleReminderMaxCount;
     }
 
     // ─── コマンド ───
@@ -187,7 +198,10 @@ public partial class SettingsViewModel : ObservableObject
                 HotKeyEndTask: HotKeyEndTask,
                 HotKeyEndTaskEnabled: HotKeyEndTaskEnabled,
                 HotKeyShowWindow: HotKeyShowWindow,
-                HotKeyShowWindowEnabled: HotKeyShowWindowEnabled);
+                HotKeyShowWindowEnabled: HotKeyShowWindowEnabled,
+                IdleReminderEnabled: IdleReminderEnabled,
+                IdleReminderMinutes: IdleReminderMinutes,
+                IdleReminderMaxCount: IdleReminderMaxCount);
 
             await _configLoader.SaveAsync(newConfig);
 

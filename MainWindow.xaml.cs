@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private Hardcodet.Wpf.TaskbarNotification.TaskbarIcon? _trayIcon;
     private bool _isExit = false;  // 完全終了フラグ (× 格納 vs 終了の判別)
     private HotKeyManager? _hotKeyManager;
+    private IdleMonitor? _idleMonitor;
 
     public MainWindow()
     {
@@ -87,6 +88,12 @@ public partial class MainWindow : Window
                 $"[MainWindow] 初期化完了: State={_tracker.State}, Projects={_projects.Count}件");
             InitializeTrayIcon();
             InitializeHotKeys();
+            InitializeIdleMonitor();
+            // ViewModel の状態変化を IdleMonitor に伝える
+            if (_viewModel is not null)
+            {
+                _viewModel.StateChanged += (state) => _idleMonitor?.NotifyStateChanged(state);
+            }
         }
         catch (Exception ex)
         {
@@ -437,6 +444,9 @@ public partial class MainWindow : Window
 
         // 右クリックメニュー (Phase 4A-3)
         _trayIcon.ContextMenu = BuildTrayContextMenu();
+
+        // バルーン通知クリックで記録開始 (Phase 5)
+        _trayIcon.TrayBalloonTipClicked += OnBalloonClicked;
     }
 
     /// <summary>
@@ -491,6 +501,7 @@ public partial class MainWindow : Window
     private void ExitApplication()
     {
         _isExit = true;
+        _idleMonitor?.Dispose();
         _trayIcon?.Dispose();
         _hotKeyManager?.Dispose();
         System.Windows.Application.Current.Shutdown();
@@ -607,6 +618,107 @@ public partial class MainWindow : Window
                 // ウィンドウ表示
                 ShowMainWindow();
                 break;
+        }
+    }
+
+    /// <summary>
+    /// アイドルリマインダーを初期化する (Phase 5)。
+    /// </summary>
+    private void InitializeIdleMonitor()
+    {
+        if (_config is null) return;
+
+        _idleMonitor = new IdleMonitor();
+        _idleMonitor.ReminderTriggered += OnIdleReminderTriggered;
+        _idleMonitor.MaxCountReached += OnIdleMaxCountReached;
+
+        _idleMonitor.ApplyConfig(
+            _config.IdleReminderEnabled,
+            _config.IdleReminderMinutes,
+            _config.IdleReminderMaxCount);
+
+        // 初期状態を通知 (起動時は Idle)
+        _idleMonitor.NotifyStateChanged(_tracker?.State ?? Models.TrackerState.Idle);
+    }
+
+    /// <summary>
+    /// アイドルリマインダーのバルーン通知 (Phase 5)。
+    /// </summary>
+    private void OnIdleReminderTriggered(Models.TrackerState state)
+    {
+        var (title, message) = state switch
+        {
+            Models.TrackerState.Idle =>
+                ("業務開始のリマインド", "業務を開始し忘れていませんか?\nクリックで業務開始します。"),
+            Models.TrackerState.Ready =>
+                ("作業開始のリマインド", "作業を開始し忘れていませんか?\nクリックで作業開始します。"),
+            _ => ("", "")
+        };
+
+        if (string.IsNullOrEmpty(title)) return;
+
+        // バルーン通知 (クリックで開始できるよう、TrayBalloonTipClicked で処理)
+        _trayIcon?.ShowBalloonTip(title, message,
+            Hardcodet.Wpf.TaskbarNotification.BalloonIcon.Info);
+    }
+
+    /// <summary>
+    /// バルーン通知クリック時の処理 (Phase 5)。
+    /// 現在状態に応じて業務開始 or 作業開始。
+    /// </summary>
+    private async void OnBalloonClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+
+        if (_viewModel.IsIdle)
+        {
+            // 業務開始 (即実行) → 完了バルーン (ホットキーと同じフィードバック)
+            await _viewModel.StartBusinessCommand.ExecuteAsync(null);
+            _trayIcon?.ShowBalloonTip("業務開始",
+                "業務を開始しました。",
+                Hardcodet.Wpf.TaskbarNotification.BalloonIcon.Info);
+        }
+        else if (_viewModel.IsReady)
+        {
+            // 作業開始 (ダイアログ経由)
+            ShowMainWindow();  // ウィンドウ表示してから
+            await _viewModel.StartTaskCommand.ExecuteAsync(null);
+        }
+    }
+
+    /// <summary>
+    /// アイドルリマインダーが N 回に達した時の確認ダイアログ (Phase 5)。
+    /// </summary>
+    private async void OnIdleMaxCountReached(Models.TrackerState state)
+    {
+        var stateText = state == Models.TrackerState.Idle ? "業務" : "作業";
+
+        var result = MessageBox.Show(
+            $"{stateText}を開始せずに時間が経過しています。\n\n" +
+            $"記録を開始しますか?\n\n" +
+            $"「いいえ」を選ぶとアプリを終了します。",
+            "記録リマインダー",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+
+        if (result == MessageBoxResult.Yes)
+        {
+            // 記録開始
+            ShowMainWindow();
+            if (_viewModel is { IsIdle: true })
+            {
+                await _viewModel.StartBusinessCommand.ExecuteAsync(null);
+            }
+            else if (_viewModel is { IsReady: true })
+            {
+                await _viewModel.StartTaskCommand.ExecuteAsync(null);
+            }
+        }
+        else
+        {
+            // No: アプリ終了 (判断 B)
+            ExitApplication();
         }
     }
 }
