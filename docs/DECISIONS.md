@@ -1294,3 +1294,44 @@ N 回通知しても記録しない = 使っていない → 終了 (Hexia の�
 | Idle | ○ | 業務開始し忘れ |
 | Ready | ○ | 作業開始し忘れ |
 | Recording | × | (会議・集中作業 OK) |
+
+---
+## ADR-0028: 配布形態と設定ファイルの保護 (2026-07-10)
+
+### 状況
+Phase 6-7 (Redmine 連携) の前に、配布可能な EXE を整備したい。
+設定済み config.json / projects.json を同梱して配布したい。
+
+### 決定 1: Single-file Self-contained EXE
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+- .NET ランタイム同梱 (未インストール PC でも動作)
+- 単一 EXE (約 175MB)
+- 配布の確実性を優先 (サイズより動作保証)
+
+### 決定 2: 設定ファイルはビルドで touch しない
+
+- config.json / projects.json を .csproj の Content に含めない
+- 実行時「なければデフォルト生成、あれば読むだけ」
+- → 手動配置した設定ファイルは上書きされない
+- ビルドのたびに設定が消える心配なし (Hexia の懸念に対応)
+
+### 決定 3: 設定済み配布
+
+配布フォルダに EXE + 設定済み config/projects を同梱。
+エンドユーザーは起動するだけで設定済み状態で使える。
+
+### 検証結果 (2026-07-10)
+
+- publish フォルダ、別フォルダの両方で EXE の隣に config/data 生成
+- カレントディレクトリ問題なし (ダブルクリック起動)
+
+### 保留事項
+
+- ショートカット起動時の作業フォルダ問題は現状未対応
+- 必要になれば AppContext.BaseDirectory / Environment.ProcessPath 対応
+- Single-file 化しても Directory.GetCurrentDirectory() で問題なし
+  (一時展開先でなく起動場所を参照)
