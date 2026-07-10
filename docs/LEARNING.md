@@ -3991,3 +3991,84 @@ Phase 3-B「ボタンいらなくね?」、3-C「: が面倒」に続く本質�
 - なし (DispatcherTimer + 状態管理のみ、Phase 2.3-7 の応用)
 
 ---
+
+## 2026-07-10 (Day 28: Phase 6 - Redmine 読み取り連携完成)
+
+### 学習ゴール
+
+Redmine REST API に接続し、プロジェクトを取得して WorkLogger に取り込む。
+
+### 理解したこと
+
+#### HttpClient + REST API
+
+```csharp
+_httpClient.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+var response = await _httpClient.GetAsync("projects.json");
+var result = await response.Content.ReadFromJsonAsync<RedmineProjectsResponse>();
+```
+
+Nutanix Prism API 経験が活きた (認証ヘッダ、JSON レスポンス)。
+
+#### ページング (全件取得)
+
+Redmine は 1 ページ最大 100 件。offset を回して全件取得:
+```csharp
+while (allProjects.Count < page.TotalCount)
+{
+    // offset から limit 件取得
+    offset += limit;
+}
+```
+
+#### DPAPI 暗号化 (API キー保護)
+
+```csharp
+ProtectedData.Protect(bytes, entropy, DataProtectionScope.CurrentUser);
+```
+
+- CurrentUser スコープ: 本人の PC でのみ復号可
+- redmine.dat に保存、.gitignore + 配布除外
+- 別 PC/別ユーザーでは復号不可 (各自設定)
+
+#### PasswordBox (Binding 非対応)
+
+セキュリティ上 Binding 不可 → コードビハインドで橋渡し:
+- 入力: PasswordChanged → ViewModel
+- 表示: Loaded → PasswordBox
+
+#### 検索フィルタ + DataGridCheckBoxColumn
+
+224 件から検索絞り込み + チェックボックス選択:
+```xml
+<DataGridCheckBoxColumn Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+```
+
+#### マージ保存 (Id 照合)
+
+既存 + Redmine 選択分を Id で照合、更新 or 追加。
+手動プロジェクトと Redmine 取得分が共存。
+
+### DTO とドメインモデルの分離
+
+- RedmineProject (DTO): API レスポンス専用
+- ProjectMaster (ドメイン): WorkLogger の型
+- ToProjectMaster() で変換 (RedmineProjectId 紐付け)
+
+### Phase 6 完成 🎉
+
+Redmine 接続 → 224 件取得 → 検索 → 選択 → マージ反映。
+「アプリ単体」から「外部システム連携」への飛躍。
+
+### 次: Phase 6.5 (Activity 拡張) → Phase 7 (書き込み)
+
+- 作業分類＝チケット (RedmineIssueId 紐付け) の構造拡張
+- time_entries への書き込み (最終ゴール)
+- トラッカー: タスク=4, 作業=5
+
+### 参考リンク
+
+- Redmine REST API: https://www.redmine.org/projects/redmine/wiki/Rest_api
+- DPAPI (ProtectedData): https://learn.microsoft.com/ja-jp/dotnet/api/system.security.cryptography.protecteddata
+
+---

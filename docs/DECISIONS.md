@@ -1335,3 +1335,39 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 - 必要になれば AppContext.BaseDirectory / Environment.ProcessPath 対応
 - Single-file 化しても Directory.GetCurrentDirectory() で問題なし
   (一時展開先でなく起動場所を参照)
+
+  ---
+  ## ADR-0029: Redmine プロジェクト取得 (Phase 6-D)
+
+### 決定 1: 専用取得画面 (判断 3 = A)
+
+RedmineImportWindow で 224 件を取得 → チェックボックス選択 →
+projects.json にマージ。細かい調整はプロジェクトマスタ編集 (Phase 3-B)。
+
+### 決定 2: マージ保存 (判断 2 = C)
+
+Id で照合し、既存は更新・新規は追加。
+- 手動プロジェクト (社内業務等) は保持
+- Redmine 取得分を追加/更新
+- 同じプロジェクトの 2 回取り込みでも重複しない (動作確認済み)
+
+### 決定 3: RedmineProjectId 紐付け
+
+Redmine の数値 ID を ProjectMaster.RedmineProjectId に設定。
+Phase 7 (time_entries) への布石。
+
+### 決定 4: 検索フィルタ
+
+224 件の大量プロジェクトを検索 (Name/Identifier 部分一致) で絞り込み。
+
+### 運用イメージ (Hexia)
+
+- 基本: Redmine から取得
+- 手動: Redmine 管理外の雑務 (社内業務等)
+- 手動と Redmine を無理に統合しない (共存)
+
+### トラッカー情報 (Phase 6.5 で使用)
+
+- タスク: tracker_id=4
+- 作業: tracker_id=5
+- (会議・打合せ=8, 課題管理=14, バグ=18 は対象外)

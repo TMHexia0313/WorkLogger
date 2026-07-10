@@ -39,6 +39,12 @@
                                    FontSize="14" Foreground="DarkGreen" />
                     </MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="Redmine から取得(_R)" Click="ShowRedmineImportMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="14" Foreground="DarkOrange" />
+                    </MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="履歴編集(_H)" Click="ShowHistoryEditMenuItem_Click">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets"
