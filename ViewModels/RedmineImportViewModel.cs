@@ -110,7 +110,7 @@ public partial class RedmineImportViewModel : ObservableObject
         }
     }
 
-    /// <summary>選択したプロジェクトを WorkLogger に追加 (マージ保存)。</summary>
+    /// <summary>選択したプロジェクトを WorkLogger に追加 (チケットも取得、Phase 6.5-G)。</summary>
     [RelayCommand]
     private async Task ImportAsync()
     {
@@ -121,41 +121,77 @@ public partial class RedmineImportViewModel : ObservableObject
             return;
         }
 
+        var cred = await _credentialStore.LoadAsync();
+        if (cred is null)
+        {
+            RequestShowError?.Invoke("未設定", "Redmine 接続情報が未設定です。");
+            return;
+        }
+
         try
         {
-            // 既存プロジェクトを読み込み
+            StatusMessage = "チケットを取得中...";
+
             var existing = (await _projectRepo.LoadAllAsync()).ToList();
-
-            // 選択分を ProjectMaster に変換
-            var imported = selected.Select(p => p.ToProjectMaster()).ToList();
-
-            // マージ (判断 2 = C): Id で照合、既存は更新、新規は追加
             var merged = new List<ProjectMaster>(existing);
-            foreach (var imp in imported)
+
+            using var client = new RedmineClient(cred.BaseUrl, cred.ApiKey);
+
+            int totalTickets = 0;
+
+            foreach (var proj in selected)
             {
-                var idx = merged.FindIndex(m => m.Id == imp.Id);
+                // このプロジェクトのチケット取得 (tracker 4,5、status=open)
+                var issues = await client.GetIssuesAsync(proj.Id.ToString());
+                totalTickets += issues.Count;
+
+                // チケット → Activity 変換 (判断 3 = B: #id + subject)
+                var ticketActivities = issues
+                    .Select(i => new Activity(
+                        Name: $"#{i.Id} {i.Subject}",
+                        RedmineIssueId: i.Id.ToString()))
+                    .ToList();
+
+                // 手動デフォルト分類 + チケット Activity を統合 (判断 4)
+                var activities = new List<Activity>
+            {
+                new Activity("その他", null)  // 手動分類 (Redmine 管理外の雑務用)
+            };
+                activities.AddRange(ticketActivities);
+
+                // ProjectMaster 生成
+                var master = new ProjectMaster(
+                    Id: proj.Identifier,
+                    DisplayName: proj.Name,
+                    RedmineProjectId: proj.Id.ToString(),
+                    Activities: activities,
+                    IsActive: true);
+
+                // マージ (Id 照合)
+                var idx = merged.FindIndex(m => m.Id == master.Id);
                 if (idx >= 0)
                 {
-                    merged[idx] = imp;  // 更新
+                    merged[idx] = master;
                 }
                 else
                 {
-                    merged.Add(imp);    // 追加
+                    merged.Add(master);
                 }
             }
 
             await _projectRepo.SaveAsync(merged);
 
             RequestShowInfo?.Invoke("追加完了",
-                $"{selected.Count} 件のプロジェクトを WorkLogger に追加しました。\n" +
+                $"{selected.Count} プロジェクト、{totalTickets} チケットを追加しました。\n" +
                 $"作業分類の調整はプロジェクトマスタ編集で行えます。");
 
             RequestClose?.Invoke(true);
         }
         catch (Exception ex)
         {
-            RequestShowError?.Invoke("保存失敗",
-                $"保存に失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
+            RequestShowError?.Invoke("取得失敗",
+                $"チケット取得/保存に失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
+            StatusMessage = "失敗";
         }
     }
 

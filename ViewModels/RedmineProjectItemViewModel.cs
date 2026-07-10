@@ -27,7 +27,15 @@ public partial class RedmineProjectItemViewModel : ObservableObject
         _project = project;
     }
 
-    /// <summary>ProjectMaster に変換する (RedmineProjectId 紐付け)。</summary>
+    /// <summary>
+    /// ProjectMaster に変換する (RedmineProjectId 紐付け)。
+    /// </summary>
+    /// <remarks>
+    /// Phase 6-D では使用していたが、Phase 6.5-G でチケット取得を統合した際、
+    /// RedmineImportViewModel.ImportAsync 内で直接 ProjectMaster を生成する方式に変更。
+    /// このメソッドは現在未使用だが、将来「チケットなしで簡易取り込み」する場合に備えて残す。
+    /// </remarks>
+
     public Models.ProjectMaster ToProjectMaster()
     {
         return new Models.ProjectMaster(

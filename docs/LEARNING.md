@@ -4072,3 +4072,39 @@ Redmine 接続 → 224 件取得 → 検索 → 選択 → マージ反映。
 - DPAPI (ProtectedData): https://learn.microsoft.com/ja-jp/dotnet/api/system.security.cryptography.protecteddata
 
 ---
+
+
+### 6.5-G: チケット取得 (追記)
+
+#### issues.json でチケット取得
+
+```csharp
+issues.json?project_id={id}&tracker_id=4&status_id=open
+```
+
+- tracker_id=4 (タスク), 5 (作業) を別々取得 → 結合
+- status_id=open: 未完了のみ (is_closed=false、完了チケット除外)
+
+#### チケット → Activity 変換
+
+```csharp
+new Activity(
+    Name: $"#{i.Id} {i.Subject}",  // "#12345 顧客要件整理"
+    RedmineIssueId: i.Id.ToString())
+```
+
+#### 手動分類 + チケット統合
+
+「その他」(手動、null) + チケット Activity (IssueId あり)。
+Hexia の運用「手動残しつつチケット追加」。
+
+#### RedmineIssueId 自動紐付け
+
+作業開始でチケット Activity 選択 → WorkEntry.RedmineIssueId に自動設定。
+Phase 7 (time_entries) の issue_id として使える。
+
+### Phase 6.5 完成 🎉
+
+「作業分類＝チケット」完成。
+チケット取得 → Activity → 作業記録に IssueId 紐付け。
+Phase 7 (time_entries 書き込み) の布石完了。

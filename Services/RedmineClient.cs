@@ -122,4 +122,50 @@ public class RedmineClient : IDisposable
         _disposed = true;
         GC.SuppressFinalize(this);
     }
+
+    public async Task<IReadOnlyList<RedmineIssue>> GetIssuesAsync(
+        string projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var allIssues = new List<RedmineIssue>();
+
+        // tracker_id=4 (タスク) と 5 (作業) を別々に取得
+        foreach (var trackerId in new[] { 4, 5 })
+        {
+            int offset = 0;
+            const int limit = 100;
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var url = $"issues.json?project_id={projectId}" +
+                          $"&tracker_id={trackerId}&status_id=open" +
+                          $"&offset={offset}&limit={limit}";
+
+                var response = await _httpClient.GetAsync(url, cancellationToken);
+                response.EnsureSuccessStatusCode();
+
+                var page = await response.Content.ReadFromJsonAsync<RedmineIssuesResponse>(
+                    cancellationToken: cancellationToken);
+
+                if (page is null || page.Issues.Count == 0)
+                {
+                    break;
+                }
+
+                allIssues.AddRange(page.Issues);
+
+                // このページが limit 未満 = 最終ページ
+                if (page.Issues.Count < limit)
+                {
+                    break;
+                }
+
+                offset += limit;
+            }
+        }
+
+        return allIssues;
+    }
 }
