@@ -1,0 +1,125 @@
+﻿using System.Net.Http;
+using System.Net.Http.Json;
+using WorkLogger.Models.Redmine;
+
+namespace WorkLogger.Services;
+
+/// <summary>
+/// Redmine REST API クライアント (Phase 6)。
+/// </summary>
+/// <remarks>
+/// <para>
+/// HttpClient で Redmine に接続し、API キー認証でデータを取得。
+/// Lychee Redmine (標準 REST API) を想定。
+/// </para>
+/// <para>
+/// ページング対応: projects.json は 1 ページ 25 件 (デフォルト)。
+/// offset を回して全件取得する。
+/// </para>
+/// </remarks>
+public class RedmineClient : IDisposable
+{
+    private readonly HttpClient _httpClient;
+    private bool _disposed;
+
+    /// <summary>
+    /// <see cref="RedmineClient"/> を初期化する。
+    /// </summary>
+    /// <param name="baseUrl">Redmine の URL (例: https://xxx.example.com/)。</param>
+    /// <param name="apiKey">Redmine API アクセスキー。</param>
+    public RedmineClient(string baseUrl, string apiKey)
+    {
+        _httpClient = new HttpClient
+        {
+            BaseAddress = new Uri(baseUrl),
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+        // API キー認証 (ヘッダ方式)
+        _httpClient.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+    }
+
+    /// <summary>
+    /// 接続テスト。プロジェクト一覧の 1 ページ目を取得できれば成功。
+    /// </summary>
+    /// <returns>成功なら (true, 総件数)、失敗なら (false, エラーメッセージ)。</returns>
+    public async Task<(bool Success, string Message)> TestConnectionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var response = await _httpClient.GetAsync(
+                "projects.json?limit=1", cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return (false, $"HTTP {(int)response.StatusCode} {response.StatusCode}");
+            }
+
+            var result = await response.Content.ReadFromJsonAsync<RedmineProjectsResponse>(
+                cancellationToken: cancellationToken);
+
+            return (true, $"接続成功。プロジェクト総数: {result?.TotalCount ?? 0} 件");
+        }
+        catch (HttpRequestException ex)
+        {
+            return (false, $"接続エラー: {ex.Message}");
+        }
+        catch (TaskCanceledException)
+        {
+            return (false, "接続タイムアウト (30秒)");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"予期しないエラー: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 全プロジェクトを取得する (ページング対応、全件)。
+    /// </summary>
+    /// <returns>全プロジェクトのリスト。</returns>
+    public async Task<IReadOnlyList<RedmineProject>> GetAllProjectsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var allProjects = new List<RedmineProject>();
+        int offset = 0;
+        const int limit = 100;  // 1 ページ 100 件 (Redmine 最大)
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var response = await _httpClient.GetAsync(
+                $"projects.json?offset={offset}&limit={limit}", cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            var page = await response.Content.ReadFromJsonAsync<RedmineProjectsResponse>(
+                cancellationToken: cancellationToken);
+
+            if (page is null || page.Projects.Count == 0)
+            {
+                break;
+            }
+
+            allProjects.AddRange(page.Projects);
+
+            // 全件取得したら終了
+            if (allProjects.Count >= page.TotalCount)
+            {
+                break;
+            }
+
+            offset += limit;
+        }
+
+        return allProjects;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _httpClient.Dispose();
+        _disposed = true;
+        GC.SuppressFinalize(this);
+    }
+}

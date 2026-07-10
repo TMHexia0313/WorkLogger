@@ -349,11 +349,13 @@ public partial class MainWindow : Window
         // 設定画面用のサービスを準備
         var configLoader = new AppConfigLoader();
         var migrationService = new LogsMigrationService();
+        var redmineStore = new RedmineCredentialStore();
 
         var settingsViewModel = new SettingsViewModel(
             _config,
             configLoader,
-            migrationService);
+            migrationService,
+            redmineStore);
 
         var settingsWindow = new SettingsWindow(settingsViewModel)
         {

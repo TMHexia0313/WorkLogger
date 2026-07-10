@@ -26,6 +26,14 @@ public partial class SettingsWindow : Window
         viewModel.RequestConfirmMigration += HandleRequestConfirmMigration;
         viewModel.RequestShowInfo += HandleRequestShowInfo;
         viewModel.RequestShowError += HandleRequestShowError;
+
+        Loaded += (s, e) =>
+        {
+            if (!string.IsNullOrEmpty(ViewModel.RedmineApiKey))
+            {
+                redmineApiKeyBox.Password = ViewModel.RedmineApiKey;
+            }
+        };
     }
 
     private void HandleRequestClose(bool dialogResult)
@@ -153,6 +161,21 @@ public partial class SettingsWindow : Window
                 case "EndTask": ViewModel.HotKeyEndTask = hotKeyText; break;
                 case "ShowWindow": ViewModel.HotKeyShowWindow = hotKeyText; break;
             }
+        }
+    }
+
+    /// <summary>
+    /// API キー PasswordBox の変更を ViewModel に反映 (Phase 6-C)。
+    /// </summary>
+    /// <remarks>
+    /// PasswordBox は Binding 非対応 (セキュリティ) のため、
+    /// コードビハインドで ViewModel に橋渡し。
+    /// </remarks>
+    private void RedmineApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.PasswordBox box)
+        {
+            ViewModel.RedmineApiKey = box.Password;
         }
     }
 }

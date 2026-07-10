@@ -54,3 +54,6 @@ packages/
 # ユーザー個別の設定
 config.json
 !config.template.json
+# Redmine 接続情報 (暗号化、個人ごと)
+redmine.dat
+**/redmine.dat

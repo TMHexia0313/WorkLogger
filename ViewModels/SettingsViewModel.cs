@@ -25,6 +25,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly AppConfigLoader _configLoader;
     private readonly LogsMigrationService _migrationService;
     private readonly AppConfig _originalConfig;
+    private readonly RedmineCredentialStore _redmineStore;
 
     // ─── 設定項目 (Binding) ───
 
@@ -63,6 +64,20 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _idleReminderMinutes;
     [ObservableProperty] private int _idleReminderMaxCount;
 
+    // ─── Redmine 接続設定 (Phase 6-C) ───
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestRedmineConnectionCommand))]
+    private string _redmineBaseUrl = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestRedmineConnectionCommand))]
+    private string _redmineApiKey = "";
+
+    /// <summary>接続テスト結果メッセージ。</summary>
+    [ObservableProperty]
+    private string _redmineTestResult = "";
+
 
     // ─── バリデーション ───
 
@@ -96,11 +111,13 @@ public partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(
         AppConfig currentConfig,
         AppConfigLoader configLoader,
-        LogsMigrationService migrationService)
+        LogsMigrationService migrationService,
+        RedmineCredentialStore redmineStore)
     {
         _originalConfig = currentConfig;
         _configLoader = configLoader;
         _migrationService = migrationService;
+        _redmineStore = redmineStore;
 
         // 現在の設定値を ViewModel に読み込み (予測 1 の B: 起動時に config を渡す)
         _logsDirectory = currentConfig.LogsDirectory;
@@ -118,6 +135,25 @@ public partial class SettingsViewModel : ObservableObject
         _idleReminderEnabled = currentConfig.IdleReminderEnabled;
         _idleReminderMinutes = currentConfig.IdleReminderMinutes;
         _idleReminderMaxCount = currentConfig.IdleReminderMaxCount;
+        _redmineStore = redmineStore;
+
+        LoadRedmineCredential();
+    }
+
+    private async void LoadRedmineCredential()
+    {
+        var cred = await _redmineStore.LoadAsync();
+        if (cred is not null)
+        {
+            // 保存済みがあればそれを使う
+            RedmineBaseUrl = cred.BaseUrl;
+            RedmineApiKey = cred.ApiKey;
+        }
+        else
+        {
+            // 未保存 (初回) はデフォルト URL を表示 (社内共通、C 方式)
+            RedmineBaseUrl = "https://redmine.example.com/";
+        }
     }
 
     // ─── コマンド ───
@@ -205,9 +241,19 @@ public partial class SettingsViewModel : ObservableObject
 
             await _configLoader.SaveAsync(newConfig);
 
+            // Redmine 接続情報を暗号化保存 (Phase 6-C)
+            if (!string.IsNullOrWhiteSpace(RedmineBaseUrl) &&
+                !string.IsNullOrWhiteSpace(RedmineApiKey))
+            {
+                await _redmineStore.SaveAsync(
+                    new RedmineCredential(RedmineBaseUrl.Trim(), RedmineApiKey.Trim()));
+            }
+
             RequestShowInfo?.Invoke(
                 "設定を保存しました",
                 "設定を保存しました。\n\n一部の変更 (保存先など) は次回起動時に反映されます。");
+
+
 
             RequestClose?.Invoke(true);
         }
@@ -243,4 +289,27 @@ public partial class SettingsViewModel : ObservableObject
         HotKeyShowWindow = defaults.HotKeyShowWindow;
         HotKeyShowWindowEnabled = defaults.HotKeyShowWindowEnabled;
     }
+
+
+    /// <summary>Redmine 接続テスト (Phase 6-C)。</summary>
+    [RelayCommand(CanExecute = nameof(CanTestRedmine))]
+    private async Task TestRedmineConnectionAsync()
+    {
+        RedmineTestResult = "接続中...";
+
+        try
+        {
+            using var client = new RedmineClient(RedmineBaseUrl, RedmineApiKey);
+            var (success, message) = await client.TestConnectionAsync();
+            RedmineTestResult = message;
+        }
+        catch (Exception ex)
+        {
+            RedmineTestResult = $"エラー: {ex.Message}";
+        }
+    }
+
+    private bool CanTestRedmine() =>
+        !string.IsNullOrWhiteSpace(RedmineBaseUrl) &&
+        !string.IsNullOrWhiteSpace(RedmineApiKey);
 }
