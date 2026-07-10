@@ -161,4 +161,17 @@ public partial class HistoryEditItemViewModel : ObservableObject
         var dateTime = datePart.AddHours(h).AddMinutes(m);
         return new DateTimeOffset(dateTime, offset);
     }
+
+    /// <summary>
+    /// Activity 選択時、Redmine チケット番号を自動反映 (改善 2、TaskStart と同じ)。
+    /// </summary>
+    partial void OnSelectedActivityChanged(Activity? value)
+    {
+        // チケット紐付けがある Activity なら、Redmine 番号欄に自動セット
+        if (value?.RedmineIssueId is not null)
+        {
+            RedmineIssueId = value.RedmineIssueId;
+        }
+    }
+
 }

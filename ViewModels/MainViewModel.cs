@@ -87,6 +87,8 @@ public partial class MainViewModel : ObservableObject
     public event Action<string, string>? RequestShowError;
     /// <summary>状態が変化したことを View に通知 (Phase 5、アイドル監視用)。</summary>
     public event Action<TrackerState>? StateChanged;
+    /// <summary>短時間作業の警告を View に要求 (Phase 7 改善、20 秒未満)。</summary>
+    public event Action<string, string>? RequestShowWarning;
 
     /// <summary>プロジェクト一覧の取得を View に要求 (ダイアログに渡す用)。</summary>
     public IReadOnlyList<ProjectMaster> Projects { get; private set; } = Array.Empty<ProjectMaster>();
@@ -159,9 +161,22 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEndTask))]
     private async Task EndTaskAsync()
     {
+        // 作業時間チェック (20 秒未満なら警告、Phase 7 改善)
+        if (_tracker.CurrentWorkEntry is { } work)
+        {
+            var elapsed = DateTimeOffset.Now - work.StartTime;
+            if (elapsed.TotalSeconds < 20)
+            {
+                RequestShowWarning?.Invoke(
+                    "短時間の作業",
+                    $"作業時間が 20 秒未満です ({elapsed.TotalSeconds:F0} 秒)。\n\n" +
+                    $"Redmine 送信対象外になりますが、記録は残ります。");
+            }
+        }
+
         await _tracker.EndTaskAsync();
         SyncFromTracker();
-        await LoadTodayHistoryAsync();  // 履歴更新 (7-4 で実装)
+        await LoadTodayHistoryAsync();
     }
     private bool CanEndTask() => IsRecording;
 

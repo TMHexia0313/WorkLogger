@@ -1384,3 +1384,44 @@ Redmine のチケット (タスク/作業) を WorkLogger の作業分類とし�
 作業分類を string から Activity オブジェクトに:
 ```csharp
 public record Activity(string Name, string? RedmineIssueId);
+```
+
+---
+## ADR-0031: time_entries 書き込み (Phase 7、最終ゴール)
+
+### 決定
+WorkLogger の作業記録を Redmine の time_entries に送信。
+
+- activity_id: 送信画面で行ごと選択 + config デフォルト
+- 送信単位: 日次 × issue_id 合算
+- comments: 複数 Description を "; " 結合
+- 再送信防止: SyncedToRedmine で除外
+- 同期更新: OverwriteByBusinessDate (Phase 3-C 活用)
+- 本番書き込み: 送信前に確認ダイアログ (デフォルト No)
+
+### マッピング
+- RedmineIssueId → issue_id
+- Duration(合算) → hours
+- BusinessDate → spent_on
+- Description(結合) → comments
+
+### 短時間作業の扱い
+- 20 秒未満で作業終了 → 警告 (記録は残す)
+- 0 時間 (0.00h) は送信対象から除外 (Redmine が 422 で弾く)
+- WorkLogger の 2 桁丸めで約 18 秒が送信可能な最小
+
+### 送信画面の表示 (改善 1)
+チケット ID だけでは分かりにくいため、
+プロジェクト名 + 作業内容 (チケット名) を表示。
+
+### 履歴編集の IssueId 自動 (改善 2)
+TaskStart と同様、Activity 選択で RedmineIssueId 自動反映。
+
+### トレイメニューの MessageBox 競合 (バグ修正)
+ContextMenu の閉じる処理と MessageBox が競合し、
+警告が一瞬で消える問題。Task.Delay(200) で
+メニュー閉じる処理完了を待ってから実行して解決。
+(Dispatcher.BeginInvoke ApplicationIdle では不十分だった)
+
+### テスト検証
+テストプロジェクトで time_entry 送信成功を確認。

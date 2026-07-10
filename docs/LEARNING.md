@@ -4108,3 +4108,14 @@ Phase 7 (time_entries) の issue_id として使える。
 「作業分類＝チケット」完成。
 チケット取得 → Activity → 作業記録に IssueId 紐付け。
 Phase 7 (time_entries 書き込み) の布石完了。
+
+---
+### トレイメニューの MessageBox 競合 (WPF あるある)
+
+ContextMenu 経由で MessageBox を出すと一瞬で消える:
+- 原因: メニュー閉じる処理が MessageBox のフォーカスを奪う
+- Dispatcher.BeginInvoke(ApplicationIdle) では不十分
+- Task.Delay(200) で実時間待機 → 解決
+
+「論理的アイドル」より「実時間待機」が確実なケース。
+3 経路テスト (ボタン/ホットキー/トレイ) で発見。

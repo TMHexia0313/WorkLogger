@@ -73,6 +73,7 @@ public partial class MainWindow : Window
             // 4. ViewModel からのダイアログ表示要求を購読
             _viewModel.RequestStartTaskDialog += HandleRequestStartTaskDialog;
             _viewModel.RequestShowError += HandleRequestShowError;
+            _viewModel.RequestShowWarning += HandleRequestShowWarning;
 
             // 5. 起動時リカバリチェック
             await CheckAndHandleRecoveryAsync();
@@ -136,6 +137,12 @@ public partial class MainWindow : Window
     /// ViewModel からエラー表示要求を受けた時のハンドラ。
     /// </summary>
     private void HandleRequestShowError(string title, string message)
+    {
+        MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// <summary>短時間作業の警告表示 (Phase 7 改善)。</summary>
+    private void HandleRequestShowWarning(string title, string message)
     {
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
@@ -343,6 +350,50 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
 }
 
     /// <summary>
+    /// 「Redmine に送信」メニュー項目クリック時のハンドラ (Phase 7)。
+    /// </summary>
+    private void ShowRedmineSubmitMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_storage is null || _config is null)
+        {
+            MessageBox.Show("初期化されていません。", "エラー",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        var redmineStore = new RedmineCredentialStore();
+        if (!redmineStore.Exists)
+        {
+            MessageBox.Show(
+                "Redmine 接続情報が未設定です。\n設定画面で設定してください。",
+                "Redmine 未設定",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var aggregator = new TimeEntryAggregator(_storage, _projectRepo!);
+        var viewModel = new RedmineSubmitViewModel(
+            redmineStore,
+            aggregator,
+            _storage,
+            _config.RedmineDefaultActivityId);
+
+        var window = new RedmineSubmitWindow(viewModel)
+        {
+            Owner = this
+        };
+
+        var result = window.ShowDialog();
+
+        if (result == true)
+        {
+            // 送信後、履歴を再読み込み (SyncedToRedmine が変わった)
+            _viewModel?.RefreshHistoryAsync();
+            System.Diagnostics.Debug.WriteLine("[MainWindow] Redmine 送信完了");
+        }
+    }
+
+    /// <summary>
     /// 「履歴編集」メニュー項目クリック時のハンドラ (Phase 3-C)。
     /// </summary>
     private async void ShowHistoryEditMenuItem_Click(object sender, RoutedEventArgs e)
@@ -515,12 +566,20 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
 
         // 「作業開始」(Phase 4-B)
         var startItem = new System.Windows.Controls.MenuItem { Header = "作業開始(_S)" };
-        startItem.Click += async (s, e) => await StartTaskFromTray();
+        startItem.Click += (s, e) =>
+            Dispatcher.BeginInvoke(
+                new Action(async () => await StartTaskFromTray()),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         menu.Items.Add(startItem);
 
         // 「作業終了」(Phase 4-B)
         var endItem = new System.Windows.Controls.MenuItem { Header = "作業終了(_E)" };
-        endItem.Click += async (s, e) => await EndTaskFromTray();
+        endItem.Click += async (s, e) =>
+            {
+                await Task.Delay(200);
+                await EndTaskFromTray();
+            };
+            
         menu.Items.Add(endItem);
 
         menu.Items.Add(new System.Windows.Controls.Separator());

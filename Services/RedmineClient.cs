@@ -168,4 +168,79 @@ public class RedmineClient : IDisposable
 
         return allIssues;
     }
+
+    /// <summary>
+    /// Redmine の作業分類 (time_entry_activities) を取得する (Phase 7)。
+    /// </summary>
+    /// <returns>作業分類のリスト (id + name)。</returns>
+    public async Task<IReadOnlyList<RedmineActivity>> GetTimeEntryActivitiesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.GetAsync(
+            "enumerations/time_entry_activities.json", cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var result = await response.Content.ReadFromJsonAsync<RedmineActivitiesResponse>(
+            cancellationToken: cancellationToken);
+
+        return result?.Activities ?? new List<RedmineActivity>();
+    }
+
+    /// <summary>
+    /// time_entry を Redmine に登録する (Phase 7、書き込み)。
+    /// </summary>
+    /// <param name="submission">送信対象 (日次×issue_id 合算済み)。</param>
+    /// <returns>成功なら (true, メッセージ)、失敗なら (false, エラー詳細)。</returns>
+    public async Task<(bool Success, string Message)> PostTimeEntryAsync(
+        TimeEntrySubmission submission,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // issue_id を数値に変換
+            if (!int.TryParse(submission.IssueId, out var issueId))
+            {
+                return (false, $"チケット番号が不正: {submission.IssueId}");
+            }
+
+            // JSON body 構築
+            var body = new TimeEntryPostBody
+            {
+                TimeEntry = new TimeEntryData
+                {
+                    IssueId = issueId,
+                    Hours = submission.Hours,
+                    ActivityId = submission.ActivityId,
+                    Comments = submission.Comments,
+                    SpentOn = submission.SpentOn.ToString("yyyy-MM-dd")
+                }
+            };
+
+            // POST 送信
+            var response = await _httpClient.PostAsJsonAsync(
+                "time_entries.json", body, cancellationToken);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return (true, $"#{issueId} {submission.SpentOn:MM/dd} {submission.Hours}h 送信成功");
+            }
+
+            // エラー詳細を取得
+            var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
+            return (false,
+                $"#{issueId} 送信失敗: HTTP {(int)response.StatusCode} {response.StatusCode}\n{errorContent}");
+        }
+        catch (HttpRequestException ex)
+        {
+            return (false, $"#{submission.IssueId} 接続エラー: {ex.Message}");
+        }
+        catch (TaskCanceledException)
+        {
+            return (false, $"#{submission.IssueId} タイムアウト");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"#{submission.IssueId} 予期しないエラー: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
 }

@@ -32,6 +32,10 @@
 /// <param name="IdleReminderEnabled">アイドルリマインダー (記録し忘れ通知) の有効/無効。</param>
 /// <param name="IdleReminderMinutes">通知間隔 (分)。この時間ごとに状態滞留を通知。</param>
 /// <param name="IdleReminderMaxCount">この回数通知しても状態が変わらなければ確認ダイアログを表示。</param>
+/// <param name="RedmineDefaultActivityId">
+/// time_entries 送信時のデフォルト作業分類 ID。
+/// デフォルト: 15 (事務作業)。送信画面で行ごとに変更可能 (Phase 7)。
+/// </param>
 public record AppConfig(
     string DataDirectory,
     string LogsDirectory, 
@@ -46,7 +50,8 @@ public record AppConfig(
     bool HotKeyShowWindowEnabled = true ,
     bool IdleReminderEnabled = true,
     int IdleReminderMinutes = 10, 
-    int IdleReminderMaxCount = 5 
+    int IdleReminderMaxCount = 5 ,
+    int RedmineDefaultActivityId = 15
 )
 {
     /// <summary>
@@ -69,6 +74,7 @@ public record AppConfig(
         HotKeyShowWindowEnabled: true,
         IdleReminderEnabled: true,
         IdleReminderMinutes: 10,
-        IdleReminderMaxCount: 5
+        IdleReminderMaxCount: 5,
+        RedmineDefaultActivityId: 15
     );
 }
