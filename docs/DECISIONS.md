@@ -1371,3 +1371,16 @@ Phase 7 (time_entries) への布石。
 - タスク: tracker_id=4
 - 作業: tracker_id=5
 - (会議・打合せ=8, 課題管理=14, バグ=18 は対象外)
+
+---
+## ADR-0030: Activity 構造化 (作業分類＝チケット、Phase 6.5)
+
+### 状況
+Redmine のチケット (タスク/作業) を WorkLogger の作業分類として扱いたい。
+チケット番号を作業記録に紐付け、Phase 7 の time_entries に使う。
+
+### 決定 1: Activity レコード導入
+
+作業分類を string から Activity オブジェクトに:
+```csharp
+public record Activity(string Name, string? RedmineIssueId);

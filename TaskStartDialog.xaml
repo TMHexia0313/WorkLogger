@@ -31,8 +31,9 @@
             <!-- 作業分類 -->
             <TextBlock Text="作業分類:" FontWeight="Bold" Margin="0,0,0,3" />
             <ComboBox ItemsSource="{Binding Activities}"
-                      SelectedItem="{Binding SelectedActivityCategory}"
-                      Margin="0,0,0,10" />
+                      SelectedItem="{Binding SelectedActivity}"
+                      DisplayMemberPath="Name" 
+                      Margin="0,0,0,10"/>
 
             <!-- 作業内容 (必須) -->
             <TextBlock Text="作業内容 (必須):" FontWeight="Bold" Margin="0,0,0,3" />

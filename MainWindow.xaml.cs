@@ -127,7 +127,7 @@ public partial class MainWindow : Window
         return (
             vm.OutputDescription,
             vm.SelectedProjectId,
-            vm.SelectedActivityCategory,
+            vm.OutputActivityCategory,
             vm.OutputRedmineIssueId,
             vm.OutputNotes);
     }
@@ -295,52 +295,52 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 「Redmine から取得」メニュー項目クリック時のハンドラ (Phase 6-D)。
-    /// </summary>
-    private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArgs e)
+/// 「Redmine から取得」メニュー項目クリック時のハンドラ (Phase 6-D)。
+/// </summary>
+private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArgs e)
+{
+    if (_projectRepo is null)
     {
-        if (_projectRepo is null)
-        {
-            MessageBox.Show(
-                "プロジェクトリポジトリが初期化されていません。",
-                "エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-            return;
-        }
-
-        var redmineStore = new RedmineCredentialStore();
-
-        // Redmine 未設定チェック
-        if (!redmineStore.Exists)
-        {
-            MessageBox.Show(
-                "Redmine 接続情報が未設定です。\n\n" +
-                "設定画面で URL と API キーを設定してください。",
-                "Redmine 未設定",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
-        }
-
-        var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo);
-        var window = new RedmineImportWindow(viewModel)
-        {
-            Owner = this
-        };
-
-        var result = window.ShowDialog();
-
-        if (result == true)
-        {
-            // 取り込み成功 → プロジェクト一覧を再読み込み
-            _projects = await _projectRepo.LoadAllAsync();
-            _viewModel?.SetProjects(_projects);
-
-            System.Diagnostics.Debug.WriteLine(
-                "[MainWindow] Redmine からプロジェクトを取り込みました");
-        }
+        MessageBox.Show(
+            "プロジェクトリポジトリが初期化されていません。",
+            "エラー",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+        return;
     }
+
+    var redmineStore = new RedmineCredentialStore();
+
+    // Redmine 未設定チェック
+    if (!redmineStore.Exists)
+    {
+        MessageBox.Show(
+            "Redmine 接続情報が未設定です。\n\n" +
+            "設定画面で URL と API キーを設定してください。",
+            "Redmine 未設定",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+        return;
+    }
+
+    var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo);
+    var window = new RedmineImportWindow(viewModel)
+    {
+        Owner = this
+    };
+
+    var result = window.ShowDialog();
+
+    if (result == true)
+    {
+        // 取り込み成功 → プロジェクト一覧を再読み込み
+        _projects = await _projectRepo.LoadAllAsync();
+        _viewModel?.SetProjects(_projects);
+
+        System.Diagnostics.Debug.WriteLine(
+            "[MainWindow] Redmine からプロジェクトを取り込みました");
+    }
+}
 
     /// <summary>
     /// 「履歴編集」メニュー項目クリック時のハンドラ (Phase 3-C)。

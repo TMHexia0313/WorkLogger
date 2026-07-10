@@ -54,7 +54,9 @@ public partial class ProjectItemViewModel : ObservableObject
         _redmineProjectId = master.RedmineProjectId ?? "";
         _isActive = master.IsActive;
         // Activities を改行区切りテキストに (判断 2 = B)
-        _activitiesText = string.Join(Environment.NewLine, master.Activities);
+        // Activity の Name を改行区切りに (手動編集用)
+        _activitiesText = string.Join(Environment.NewLine,
+            master.Activities.Select(a => a.Name));
     }
 
     /// <summary>
@@ -76,10 +78,11 @@ public partial class ProjectItemViewModel : ObservableObject
     {
         // 改行区切りテキストを Activities リストに (空行は除外)
         var activities = ActivitiesText
-            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(a => a.Trim())
-            .Where(a => !string.IsNullOrEmpty(a))
-            .ToList();
+             .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+             .Select(a => a.Trim())
+             .Where(a => !string.IsNullOrEmpty(a))
+             .Select(name => new Activity(name, null))  // ← 手動編集は RedmineIssueId=null
+             .ToList();
 
         return new ProjectMaster(
             Id: Id.Trim(),

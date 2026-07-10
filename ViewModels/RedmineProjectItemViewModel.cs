@@ -1,5 +1,7 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
+using WorkLogger.Models;
 using WorkLogger.Models.Redmine;
+
 
 namespace WorkLogger.ViewModels;
 
@@ -32,7 +34,12 @@ public partial class RedmineProjectItemViewModel : ObservableObject
             Id: _project.Identifier,        // Redmine の identifier を WorkLogger の Id に
             DisplayName: _project.Name,
             RedmineProjectId: _project.Id.ToString(),  // Redmine の数値 ID を紐付け
-            Activities: new List<string> { "開発", "会議", "その他" },  // デフォルト作業分類
+            Activities: new List<Activity>
+            {
+                new Activity("開発", null),
+                new Activity("会議", null),
+                new Activity("その他", null)
+            },
             IsActive: true);
     }
 }
