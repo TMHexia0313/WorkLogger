@@ -94,13 +94,27 @@ public class ProjectRepository : IProjectRepository
                 Id: "internal",
                 DisplayName: "社内業務",
                 RedmineProjectId: null,
-                Activities: new[] { "メール対応", "資料作成", "後進育成", "研修", "その他" }
+                Activities: new[]
+                {
+                    new Activity("メール対応", null),
+                    new Activity("資料作成", null),
+                    new Activity("後進育成", null),
+                    new Activity("研修", null),
+                    new Activity("その他", null)
+}
             ),
             new(
                 Id: "sample-project",
                 DisplayName: "サンプル案件（削除して構いません）",
                 RedmineProjectId: null,
-                Activities: new[] { "要件定義", "設計", "開発", "検証", "会議" }
+                Activities: new[]
+                {
+                    new Activity("要件定義", null),
+                    new Activity("設計", null),
+                    new Activity("開発", null),
+                    new Activity("検証", null),
+                    new Activity("会議", null)
+                }
             )
         };
 

@@ -45,7 +45,7 @@ public partial class HistoryEditItemViewModel : ObservableObject
 
     /// <summary>選択中の作業分類 (ComboBox)。</summary>
     [ObservableProperty]
-    private string? _selectedActivity;
+    private Activity? _selectedActivity;
 
     [ObservableProperty]
     private string _redmineIssueId;
@@ -57,8 +57,8 @@ public partial class HistoryEditItemViewModel : ObservableObject
     public IReadOnlyList<ProjectMaster> Projects { get; }
 
     /// <summary>選択プロジェクトの作業分類一覧 (連動)。</summary>
-    public IReadOnlyList<string> Activities =>
-        SelectedProject?.Activities ?? Array.Empty<string>();
+    public IReadOnlyList<Activity> Activities =>
+        SelectedProject?.Activities ?? Array.Empty<Activity>();
 
     public string TypeText => _type.ToString();
 
@@ -93,7 +93,8 @@ public partial class HistoryEditItemViewModel : ObservableObject
 
         // 既存 ProjectId から SelectedProject を解決 (無効プロジェクトなら null)
         _selectedProject = activeProjects.FirstOrDefault(p => p.Id == entry.ProjectId);
-        _selectedActivity = entry.ActivityCategory;
+        _selectedActivity = _selectedProject?.Activities
+            .FirstOrDefault(a => a.Name == entry.ActivityCategory);
     }
 
     /// <summary>新規エントリ用。</summary>
@@ -142,7 +143,7 @@ public partial class HistoryEditItemViewModel : ObservableObject
             EndTime: end,
             Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
             ProjectId: SelectedProject?.Id ?? _originalProjectId,
-            ActivityCategory: SelectedActivity ?? _originalActivityCategory,
+            ActivityCategory: SelectedActivity?.Name ?? _originalActivityCategory,
             RedmineIssueId: string.IsNullOrWhiteSpace(RedmineIssueId) ? null : RedmineIssueId.Trim(),
             SyncedToRedmine: false,
             IsBackground: false,

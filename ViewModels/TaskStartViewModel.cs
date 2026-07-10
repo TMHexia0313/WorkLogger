@@ -32,7 +32,7 @@ public partial class TaskStartViewModel : ObservableObject
     /// <summary>選択された作業分類。</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OkCommand))]
-    private string _selectedActivityCategory = "";
+    private Activity? _selectedActivity;
 
     /// <summary>作業内容。</summary>
     [ObservableProperty]
@@ -57,8 +57,8 @@ public partial class TaskStartViewModel : ObservableObject
     /// SelectedProject が変わると自動的に再計算される
     /// (SelectedProject の [NotifyPropertyChangedFor] の効果)。
     /// </summary>
-    public IReadOnlyList<string> Activities =>
-        SelectedProject?.Activities ?? Array.Empty<string>();
+    public IReadOnlyList<Activity> Activities =>
+        SelectedProject?.Activities ?? Array.Empty<Activity>();
 
     // ─── View への通知イベント ───
 
@@ -106,7 +106,7 @@ public partial class TaskStartViewModel : ObservableObject
     /// </summary>
     private bool CanOk() =>
         SelectedProject is not null &&
-        !string.IsNullOrWhiteSpace(SelectedActivityCategory) &&
+        SelectedActivity is not null &&
         !string.IsNullOrWhiteSpace(InputDescription);
 
     /// <summary>
@@ -116,6 +116,19 @@ public partial class TaskStartViewModel : ObservableObject
     private void Cancel()
     {
         RequestClose?.Invoke(false);
+    }
+
+    /// <summary>
+    /// Activity 選択時、Redmine チケット番号を自動反映 (Phase 6.5、判断 2/3)。
+    /// </summary>
+    partial void OnSelectedActivityChanged(Activity? value)
+    {
+        // チケット紐付けがある Activity なら、Redmine 番号欄に自動セット
+        // (手動分類は RedmineIssueId=null なので手入力欄はクリアしない)
+        if (value?.RedmineIssueId is not null)
+        {
+            InputRedmineIssueId = value.RedmineIssueId;  // 手入力欄に反映 (上書き可)
+        }
     }
 
     // ─── 出力値取得（Phase 1 の { get; private set; } プロパティの互換） ───
@@ -133,4 +146,7 @@ public partial class TaskStartViewModel : ObservableObject
 
     /// <summary>作業内容 (Trim 済み)。</summary>
     public string OutputDescription => InputDescription.Trim();
+
+    /// <summary>選択された作業分類名 (呼び出し元用)。</summary>
+    public string OutputActivityCategory => SelectedActivity?.Name ?? "";
 }
