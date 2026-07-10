@@ -1336,6 +1336,26 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 - Single-file 化しても Directory.GetCurrentDirectory() で問題なし
   (一時展開先でなく起動場所を参照)
 
+
+### 更新 (2026-07-10): Single-file → Framework-dependent
+
+当初 Single-file Self-contained を採用したが、以下の問題で
+Framework-dependent フォルダ配布に変更:
+
+**問題**: Single-file EXE で OpenFolderDialog (設定画面の参照ボタン) が
+クラッシュ。Debug/通常 Release では再現せず、Single-file のみで発生。
+一時展開環境とシェル COM ダイアログの相性問題。
+
+**判断 (Hexia)**: 「そもそも .NET を入れてもらえば Single-file 不要では?」
+→ 社内配布では .NET 10 Desktop Runtime を共通インストール。
+→ Framework-dependent フォルダ配布に変更。
+
+**結果**:
+- OpenFolderDialog 問題が根本解決
+- 配布物が軽量化 (175MB → 数 MB〜数十 MB)
+- ビルドがシンプル化
+
+「複雑さの原因 (全部詰め込む Single-file) を消す」本質的判断。
   ---
   ## ADR-0029: Redmine プロジェクト取得 (Phase 6-D)
 
@@ -1425,3 +1445,7 @@ ContextMenu の閉じる処理と MessageBox が競合し、
 
 ### テスト検証
 テストプロジェクトで time_entry 送信成功を確認。
+
+---
+
+
