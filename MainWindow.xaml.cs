@@ -46,6 +46,10 @@ public partial class MainWindow : Window
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
         Closed += MainWindow_Closed;
+
+        var version = System.Reflection.Assembly
+            .GetExecutingAssembly().GetName().Version;
+        Title = $"WorkLogger v{version?.Major}.{version?.Minor}.{version?.Build}";
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -390,6 +394,43 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             // 送信後、履歴を再読み込み (SyncedToRedmine が変わった)
             _viewModel?.RefreshHistoryAsync();
             System.Diagnostics.Debug.WriteLine("[MainWindow] Redmine 送信完了");
+        }
+    }
+
+    /// <summary>
+    /// 「スマホ記録の取り込み」メニュー項目クリック時のハンドラ (Phase 8)。
+    /// </summary>
+    private async void ShowImportMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_storage is null || _projectRepo is null)
+        {
+            MessageBox.Show("初期化されていません。", "エラー",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        // 有効なプロジェクトのみ (紐付け用)
+        var activeProjects = _projects.Where(p => p.IsActive).ToList();
+
+        var parser = new ImportParser();
+        var viewModel = new ImportViewModel(parser, _storage, activeProjects);
+
+        var window = new ImportWindow(viewModel)
+        {
+            Owner = this
+        };
+
+        var result = window.ShowDialog();
+
+        if (result == true)
+        {
+            // 取り込み後、今日の履歴を再読み込み
+            if (_viewModel is not null)
+            {
+                await _viewModel.RefreshHistoryAsync();
+            }
+
+            System.Diagnostics.Debug.WriteLine("[MainWindow] スマホ記録を取り込みました");
         }
     }
 

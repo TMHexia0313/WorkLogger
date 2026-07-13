@@ -1,0 +1,130 @@
+﻿<Window x:Class="WorkLogger.ImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:WorkLogger"
+        mc:Ignorable="d"
+        Title="スマホ記録の取り込み"
+        Height="600"
+        Width="780"
+        MinHeight="480"
+        MinWidth="680"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: 説明 -->
+        <TextBlock Grid.Row="0"
+                   Text="Teams で受け取ったテキストを下に貼り付けて「解析」を押してください。"
+                   Margin="0,0,0,8" TextWrapping="Wrap" />
+
+        <!-- Row 1: 貼り付け TextBox + 解析ボタン -->
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox Grid.Column="0"
+                     Text="{Binding PasteText, UpdateSourceTrigger=PropertyChanged}"
+                     Height="80"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     VerticalContentAlignment="Top"
+                     Margin="0,0,10,0" />
+
+            <Button Grid.Column="1"
+                    Content="解析"
+                    Width="90" Height="80"
+                    VerticalAlignment="Top"
+                    Command="{Binding ParseCommand}" />
+        </Grid>
+
+        <!-- Row 2: ステータス -->
+        <TextBlock Grid.Row="2"
+                   Text="{Binding StatusMessage}"
+                   Foreground="DarkBlue"
+                   Margin="0,0,0,10" TextWrapping="Wrap" />
+
+        <!-- Row 3: 取り込み一覧 -->
+        <DataGrid Grid.Row="3"
+                  ItemsSource="{Binding Items}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal"
+                  AlternatingRowBackground="#F5F5F5">
+            <DataGrid.Columns>
+                <!-- 取込チェック -->
+                <DataGridCheckBoxColumn Header="取込"
+                                        Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                        Width="45" />
+                <!-- 取込チェック -->
+                <DataGridTextColumn Header="状態"
+                                    Binding="{Binding DuplicateMark}"
+                                    Width="50" IsReadOnly="True" />
+                <!-- 日付 -->
+                <DataGridTextColumn Header="日付"
+                                    Binding="{Binding DateDisplay}"
+                                    Width="90" IsReadOnly="True" />
+                <!-- 作業内容 -->
+                <DataGridTextColumn Header="作業内容"
+                                    Binding="{Binding Description}"
+                                    Width="160" IsReadOnly="True" />
+                <!-- 時刻範囲 -->
+                <DataGridTextColumn Header="時刻"
+                                    Binding="{Binding TimeRange}"
+                                    Width="100" IsReadOnly="True" />
+                <!-- プロジェクト (ComboBox) -->
+                <DataGridTemplateColumn Header="プロジェクト" Width="180">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox ItemsSource="{Binding Projects}"
+                                      SelectedItem="{Binding SelectedProject, UpdateSourceTrigger=PropertyChanged}"
+                                      DisplayMemberPath="DisplayName"
+                                      Margin="2" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <!-- 作業分類 (ComboBox、連動) -->
+                <DataGridTemplateColumn Header="作業分類" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox ItemsSource="{Binding Activities}"
+                                      SelectedItem="{Binding SelectedActivity, UpdateSourceTrigger=PropertyChanged}"
+                                      DisplayMemberPath="Name"
+                                      Margin="2" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Row 4: ボタン -->
+        <StackPanel Grid.Row="4"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,15,0,0">
+            <Button Content="取り込み"
+                    Width="120" Height="32"
+                    Margin="0,0,10,0"
+                    IsDefault="True"
+                    Command="{Binding ImportCommand}" />
+            <Button Content="キャンセル"
+                    Width="100" Height="32"
+                    IsCancel="True"
+                    Command="{Binding CancelCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>
