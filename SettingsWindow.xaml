@@ -7,7 +7,7 @@
         xmlns:conv="clr-namespace:WorkLogger.Converters"
         mc:Ignorable="d"
         Title="設定"
-        Height="900"
+        Height="960"
         Width="500"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"

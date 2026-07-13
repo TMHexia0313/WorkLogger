@@ -48,8 +48,10 @@ WorkLogger の動作には **.NET 10 Desktop Runtime** が必要です。
 2. インストーラーを実行してインストールします
    - 一度インストールすれば、他の .NET アプリでも共通で利用できます
 
-（社内展開の場合は、サイレントインストール `/install /quiet /norestart` や、
-配布ツール・GPO での一括インストールも可能です）
+Winget を使う場合はPowerShellにて以下コマンド実行でもインストール可能です。:
+```powershell
+winget install Microsoft.DotNet.DesktopRuntime.10
+```
 
 ### インストール
 

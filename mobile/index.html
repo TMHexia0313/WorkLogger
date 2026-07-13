@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WorkLogger">
+<meta name="theme-color" content="#2e9e4f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>WorkLogger Mobile</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>⏱ WorkLogger Mobile</h1>
+<div id="st" class="idle">待機中</div>
+<button class="s" onclick="ss()">▶ 作業開始</button>
+<button class="e" onclick="ee()">■ 作業終了</button>
+<button class="c" onclick="cp()">📋 Teams用テキストをコピー</button>
+<h3>今日の記録</h3>
+<ul id="lg"></ul>
+<button class="d" onclick="cl()">記録を全てクリア</button>
+<script src="app.js"></script>
+</body>
+</html>
