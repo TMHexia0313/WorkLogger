@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:WorkLogger"
         mc:Ignorable="d"
         Title="作業開始"
-        Height="480"
+        Height="750"
         Width="450"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -28,12 +28,19 @@
                       DisplayMemberPath="DisplayName"
                       Margin="0,0,0,10" />
 
-            <!-- 作業分類 -->
+            <!-- 作業分類 (ドリルダウン、Phase 9) -->
             <TextBlock Text="作業分類:" FontWeight="Bold" Margin="0,0,0,3" />
-            <ComboBox ItemsSource="{Binding Activities}"
-                      SelectedItem="{Binding SelectedActivity}"
-                      DisplayMemberPath="Name" 
-                      Margin="0,0,0,10"/>
+            <ItemsControl ItemsSource="{Binding DrillLevels}" Margin="0,0,0,10">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <ComboBox ItemsSource="{Binding Options}"
+                      SelectedItem="{Binding Selected}"
+                      DisplayMemberPath="DisplayWithMark"
+                      Height="28"
+                      Margin="0,0,0,4" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <!-- 作業内容 (必須) -->
             <TextBlock Text="作業内容 (必須):" FontWeight="Bold" Margin="0,0,0,3" />

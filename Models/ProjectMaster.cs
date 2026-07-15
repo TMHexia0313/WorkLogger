@@ -1,4 +1,6 @@
-﻿namespace WorkLogger.Models;
+﻿using WorkLogger.Models.Redmine;
+
+namespace WorkLogger.Models;
 
 /// <summary>
 /// プロジェクトマスタの 1 エントリを表す不変オブジェクト。
@@ -18,5 +20,6 @@ public record ProjectMaster(
     string DisplayName,
     string? RedmineProjectId,
     IReadOnlyList<Activity> Activities,
-    bool IsActive = true
+    bool IsActive = true,
+    IReadOnlyList<TicketNode>? Tickets = null
 );

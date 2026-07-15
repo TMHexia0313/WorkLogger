@@ -7,7 +7,7 @@
         xmlns:conv="clr-namespace:WorkLogger.Converters"
         mc:Ignorable="d"
         Title="履歴編集"
-        Height="520"
+        Height="750"
         Width="720"
         MinHeight="450"
         MinWidth="650"
@@ -135,10 +135,20 @@
                               Height="28" Margin="0,0,0,10" />
 
                     <TextBlock Text="作業分類:" FontWeight="Bold" Margin="0,0,0,3" />
-                    <ComboBox ItemsSource="{Binding Activities}"
-                              SelectedItem="{Binding SelectedActivity}"
-                              DisplayMemberPath="Name"
-                              Height="28" Margin="0,0,0,10" />
+                    <!-- 現在の値 (選び直し方式) -->
+                    <TextBlock Text="{Binding CurrentActivityLabel}"
+           Foreground="Gray" FontSize="11" Margin="0,0,0,3" />
+                    <!-- ドリルダウン (変更する場合) -->
+                    <ItemsControl ItemsSource="{Binding DrillLevels}" Margin="0,0,0,10">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{Binding Options}"
+                      SelectedItem="{Binding Selected}"
+                      DisplayMemberPath="DisplayWithMark"
+                      Height="28" Margin="0,0,0,4" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
                     <!-- Redmine + メモ -->
                     <TextBlock Text="Redmine チケット番号:" Margin="0,0,0,3" />

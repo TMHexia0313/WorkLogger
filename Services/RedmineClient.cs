@@ -123,51 +123,7 @@ public class RedmineClient : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public async Task<IReadOnlyList<RedmineIssue>> GetIssuesAsync(
-        string projectId,
-        CancellationToken cancellationToken = default)
-    {
-        var allIssues = new List<RedmineIssue>();
-
-        // tracker_id=4 (タスク) と 5 (作業) を別々に取得
-        foreach (var trackerId in new[] { 4, 5 })
-        {
-            int offset = 0;
-            const int limit = 100;
-
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var url = $"issues.json?project_id={projectId}" +
-                          $"&tracker_id={trackerId}&status_id=open" +
-                          $"&offset={offset}&limit={limit}";
-
-                var response = await _httpClient.GetAsync(url, cancellationToken);
-                response.EnsureSuccessStatusCode();
-
-                var page = await response.Content.ReadFromJsonAsync<RedmineIssuesResponse>(
-                    cancellationToken: cancellationToken);
-
-                if (page is null || page.Issues.Count == 0)
-                {
-                    break;
-                }
-
-                allIssues.AddRange(page.Issues);
-
-                // このページが limit 未満 = 最終ページ
-                if (page.Issues.Count < limit)
-                {
-                    break;
-                }
-
-                offset += limit;
-            }
-        }
-
-        return allIssues;
-    }
+   
 
     /// <summary>
     /// Redmine の作業分類 (time_entry_activities) を取得する (Phase 7)。
@@ -242,5 +198,112 @@ public class RedmineClient : IDisposable
         {
             return (false, $"#{submission.IssueId} 予期しないエラー: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// プロジェクトの末端(リーフ)チケットを取得する (Phase 9)。
+    /// tracker=4,5 を全取得 → 子を持たないものだけ抽出、親名付与。
+    /// </summary>
+    /// <param name="progress">取得件数の進捗通知 (UI 固まり防止)。</param>
+    public async Task<IReadOnlyList<RedmineLeafIssue>> GetLeafIssuesAsync(
+        string projectId,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        // 1. 全チケット取得 (tracker=4,5, parent 込み)
+        var all = new List<RedmineIssue>();
+        foreach (var trackerId in new[] { 4, 5 })
+        {
+            int offset = 0;
+            const int limit = 100;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var url = $"issues.json?project_id={projectId}" +
+                          $"&tracker_id={trackerId}&status_id=open" +
+                          $"&offset={offset}&limit={limit}";
+                var res = await _httpClient.GetAsync(url, cancellationToken);
+                res.EnsureSuccessStatusCode();
+                var page = await res.Content.ReadFromJsonAsync<RedmineIssuesResponse>(
+                    cancellationToken: cancellationToken);
+                if (page is null || page.Issues.Count == 0) break;
+                all.AddRange(page.Issues);
+                progress?.Report(all.Count);  // 進捗通知
+                if (page.Issues.Count < limit) break;
+                offset += limit;
+            }
+        }
+
+        // 2. 親 ID 集合 (誰かの親になっている id)
+        var parentIds = all
+            .Where(i => i.Parent is not null)
+            .Select(i => i.Parent!.Id)
+            .ToHashSet();
+
+        // 3. id → subject 辞書 (親名解決用)
+        var subjectById = all.ToDictionary(i => i.Id, i => i.Subject);
+
+        // 4. リーフ抽出 (子を持たない) + 親名付与
+        var leaves = all
+            .Where(i => !parentIds.Contains(i.Id))  // 子を持たない = リーフ
+            .Select(i =>
+            {
+                string? parentName = null;
+                if (i.Parent is not null)
+                {
+                    // 親名を辞書から引く。集合外なら "#親ID" (Q2)
+                    parentName = subjectById.TryGetValue(i.Parent.Id, out var pn)
+                        ? pn
+                        : $"#{i.Parent.Id}";
+                }
+                return new RedmineLeafIssue(i.Id, i.Subject, parentName);
+            })
+            .ToList();
+
+        return leaves;
+    }
+
+    /// <summary>
+    /// プロジェクトの全チケットを階層ノードとして取得する (Phase 9)。
+    /// tracker=4,5, status=open を全件取得し、親子関係(ParentId)を保持。
+    /// リーフ判定はせず、UI 側でドリルダウンする。
+    /// </summary>
+    /// <param name="progress">取得件数の進捗通知。</param>
+    public async Task<IReadOnlyList<TicketNode>> GetTicketNodesAsync(
+        string projectId,
+        IProgress<int>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var all = new List<RedmineIssue>();
+
+        foreach (var trackerId in new[] { 4, 5 })
+        {
+            int offset = 0;
+            const int limit = 100;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var url = $"issues.json?project_id={projectId}" +
+                          $"&tracker_id={trackerId}&status_id=open" +
+                          $"&offset={offset}&limit={limit}";
+                var res = await _httpClient.GetAsync(url, cancellationToken);
+                res.EnsureSuccessStatusCode();
+                var page = await res.Content.ReadFromJsonAsync<RedmineIssuesResponse>(
+                    cancellationToken: cancellationToken);
+                if (page is null || page.Issues.Count == 0) break;
+                all.AddRange(page.Issues);
+                progress?.Report(all.Count);
+                if (page.Issues.Count < limit) break;
+                offset += limit;
+            }
+        }
+
+        // RedmineIssue → TicketNode (親子関係を保持)
+        return all
+            .Select(i => new TicketNode(
+                Id: i.Id,
+                Subject: i.Subject,
+                ParentId: i.Parent?.Id))
+            .ToList();
     }
 }

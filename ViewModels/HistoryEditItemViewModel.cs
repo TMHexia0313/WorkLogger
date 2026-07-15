@@ -1,5 +1,8 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using WorkLogger.Models;
+using WorkLogger.Models.Redmine;
+using WorkLogger.Services;
 
 namespace WorkLogger.ViewModels;
 
@@ -42,10 +45,6 @@ public partial class HistoryEditItemViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Activities))]
     private ProjectMaster? _selectedProject;
-
-    /// <summary>選択中の作業分類 (ComboBox)。</summary>
-    [ObservableProperty]
-    private Activity? _selectedActivity;
 
     [ObservableProperty]
     private string _redmineIssueId;
@@ -93,8 +92,7 @@ public partial class HistoryEditItemViewModel : ObservableObject
 
         // 既存 ProjectId から SelectedProject を解決 (無効プロジェクトなら null)
         _selectedProject = activeProjects.FirstOrDefault(p => p.Id == entry.ProjectId);
-        _selectedActivity = _selectedProject?.Activities
-            .FirstOrDefault(a => a.Name == entry.ActivityCategory);
+        BuildFirstLevel();
     }
 
     /// <summary>新規エントリ用。</summary>
@@ -120,7 +118,7 @@ public partial class HistoryEditItemViewModel : ObservableObject
 
         Projects = activeProjects;
         _selectedProject = activeProjects.FirstOrDefault();
-        _selectedActivity = null;
+        BuildFirstLevel();
     }
 
     /// <summary>編集内容を WorkEntry に変換。</summary>
@@ -143,7 +141,7 @@ public partial class HistoryEditItemViewModel : ObservableObject
             EndTime: end,
             Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
             ProjectId: SelectedProject?.Id ?? _originalProjectId,
-            ActivityCategory: SelectedActivity?.Name ?? _originalActivityCategory,
+            ActivityCategory: CurrentSelection()?.DisplayName ?? _originalActivityCategory,
             RedmineIssueId: string.IsNullOrWhiteSpace(RedmineIssueId) ? null : RedmineIssueId.Trim(),
             SyncedToRedmine: false,
             IsBackground: false,
@@ -162,16 +160,86 @@ public partial class HistoryEditItemViewModel : ObservableObject
         return new DateTimeOffset(dateTime, offset);
     }
 
-    /// <summary>
-    /// Activity 選択時、Redmine チケット番号を自動反映 (改善 2、TaskStart と同じ)。
-    /// </summary>
-    partial void OnSelectedActivityChanged(Activity? value)
+        // ドリルダウン階層 (Phase 9、TaskStart から移植)
+    public ObservableCollection<DrillLevelViewModel> DrillLevels { get; } = new();
+    private TicketHierarchy? _hierarchy;
+
+    partial void OnSelectedProjectChanged(ProjectMaster? value)
     {
-        // チケット紐付けがある Activity なら、Redmine 番号欄に自動セット
-        if (value?.RedmineIssueId is not null)
-        {
-            RedmineIssueId = value.RedmineIssueId;
-        }
+        BuildFirstLevel();
     }
 
+    private void BuildFirstLevel()
+    {
+        DrillLevels.Clear();
+        if (SelectedProject is null) return;
+
+        _hierarchy = new TicketHierarchy(SelectedProject.Tickets ?? Array.Empty<TicketNode>());
+
+        var items = new List<DrillItem>();
+
+        // 手動分類
+        foreach (var act in SelectedProject.Activities)
+            items.Add(new DrillItem { DisplayName = act.Name, IsManual = true, HasChildren = false });
+
+        // チケット根
+        foreach (var root in _hierarchy.GetRoots())
+            items.Add(new DrillItem
+            {
+                DisplayName = root.Subject,
+                TicketId = root.Id,
+                HasChildren = _hierarchy.HasChildren(root.Id),
+                IsManual = false
+            });
+
+        DrillLevels.Add(new DrillLevelViewModel(items));
+        SubscribeLevel(DrillLevels[0]);
+    }
+
+    private void SubscribeLevel(DrillLevelViewModel level)
+    {
+        level.PropertyChanged += (s, e) =>
+        {
+            if (e.PropertyName == nameof(DrillLevelViewModel.Selected))
+                OnLevelSelectionChanged(level);
+        };
+    }
+
+    private void OnLevelSelectionChanged(DrillLevelViewModel level)
+    {
+        var idx = DrillLevels.IndexOf(level);
+        while (DrillLevels.Count > idx + 1)
+            DrillLevels.RemoveAt(DrillLevels.Count - 1);
+
+        var sel = level.Selected;
+        if (sel is { IsManual: false, HasChildren: true, TicketId: { } pid } && _hierarchy is not null)
+        {
+            var children = _hierarchy.GetChildren(pid)
+                .Select(c => new DrillItem
+                {
+                    DisplayName = c.Subject,
+                    TicketId = c.Id,
+                    HasChildren = _hierarchy.HasChildren(c.Id),
+                    IsManual = false
+                })
+                .ToList();
+            var next = new DrillLevelViewModel(children);
+            DrillLevels.Add(next);
+            SubscribeLevel(next);
+        }
+
+        // 末端確定 → Redmine 番号を手入力欄に反映 (選び直し方式)
+        var current = CurrentSelection();
+        if (current?.RedmineIssueId is { } id)
+            RedmineIssueId = id;
+    }
+
+    private DrillItem? CurrentSelection()
+    {
+        var last = DrillLevels.LastOrDefault()?.Selected;
+        return last is { IsSelectable: true } ? last : null;
+    }
+    // HistoryEditItemViewModel に追加
+    public string CurrentActivityLabel =>
+        $"現在: {_originalActivityCategory ?? "(未設定)"}";
 }

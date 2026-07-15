@@ -44,11 +44,15 @@ public partial class ProjectItemViewModel : ObservableObject
     [ObservableProperty]
     private string _activitiesText;
 
+    // 元データ (Tickets 保持用、Phase 9)
+    private readonly ProjectMaster? _original;
+
     /// <summary>
     /// ProjectMaster から編集用 ViewModel を生成する。
     /// </summary>
     public ProjectItemViewModel(ProjectMaster master)
     {
+        _original = master;
         _id = master.Id;
         _displayName = master.DisplayName;
         _redmineProjectId = master.RedmineProjectId ?? "";
@@ -89,6 +93,7 @@ public partial class ProjectItemViewModel : ObservableObject
             DisplayName: DisplayName.Trim(),
             RedmineProjectId: string.IsNullOrWhiteSpace(RedmineProjectId) ? null : RedmineProjectId.Trim(),
             Activities: activities,
-            IsActive: IsActive);
+            IsActive: IsActive,
+            Tickets: _original?.Tickets);
     }
 }

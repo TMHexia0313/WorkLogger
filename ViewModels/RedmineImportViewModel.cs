@@ -141,31 +141,26 @@ public partial class RedmineImportViewModel : ObservableObject
 
             foreach (var proj in selected)
             {
-                // このプロジェクトのチケット取得 (tracker 4,5、status=open)
-                var issues = await client.GetIssuesAsync(proj.Id.ToString());
-                totalTickets += issues.Count;
+                // このプロジェクトの末端(リーフ)チケットを取得 (Phase 9)
+                // 進捗通知でUI固まり防止
+                var progress = new Progress<int>(count =>
+                    StatusMessage = $"「{proj.Name}」のチケット取得中... {count} 件");
 
-                // チケット → Activity 変換 (判断 3 = B: #id + subject)
-                var ticketActivities = issues
-                    .Select(i => new Activity(
-                        Name: $"#{i.Id} {i.Subject}",
-                        RedmineIssueId: i.Id.ToString()))
-                    .ToList();
+                // 全チケットを階層ノードとして取得 (Phase 9)
+                var tickets = await client.GetTicketNodesAsync(proj.Id.ToString(), progress);
+                totalTickets += tickets.Count;
 
-                // 手動デフォルト分類 + チケット Activity を統合 (判断 4)
-                var activities = new List<Activity>
-            {
-                new Activity("その他", null)  // 手動分類 (Redmine 管理外の雑務用)
-            };
-                activities.AddRange(ticketActivities);
+                // 手動分類は「その他」のみ (Activities)
+                var activities = new List<Activity> { new Activity("その他", null) };
 
-                // ProjectMaster 生成
+                // ProjectMaster 生成 (Activities=手動, Tickets=階層チケット)
                 var master = new ProjectMaster(
                     Id: proj.Identifier,
                     DisplayName: proj.Name,
                     RedmineProjectId: proj.Id.ToString(),
                     Activities: activities,
-                    IsActive: true);
+                    IsActive: true,
+                    Tickets: tickets);  // ← 階層チケット
 
                 // マージ (Id 照合)
                 var idx = merged.FindIndex(m => m.Id == master.Id);

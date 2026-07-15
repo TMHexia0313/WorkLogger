@@ -33,6 +33,9 @@ public record RedmineIssue
 
     [JsonPropertyName("tracker")]
     public RedmineTracker? Tracker { get; init; }
+
+    [JsonPropertyName("parent")]
+    public RedmineParent? Parent { get; init; }
 }
 
 /// <summary>
@@ -46,3 +49,29 @@ public record RedmineTracker
     [JsonPropertyName("name")]
     public string Name { get; init; } = "";
 }
+
+/// <summary>親チケット参照 (Phase 9)。</summary>
+public record RedmineParent
+{
+    [JsonPropertyName("id")]
+    public int Id { get; init; }
+}
+
+/// <summary>末端(リーフ)チケット + 親名 (Phase 9)。</summary>
+public record RedmineLeafIssue(
+    int Id,
+    string Subject,
+    string? ParentName  // 親名。集合外なら "#親ID" 形式
+);
+
+/// <summary>
+/// チケットの階層ノード (Phase 9、ドリルダウン用)。
+/// </summary>
+/// <param name="Id">チケット ID。</param>
+/// <param name="Subject">チケット件名。</param>
+/// <param name="ParentId">親チケット ID (根なら null)。</param>
+public record TicketNode(
+    int Id,
+    string Subject,
+    int? ParentId
+);
