@@ -6,10 +6,10 @@
         xmlns:local="clr-namespace:WorkLogger"
         mc:Ignorable="d"
         Title="スマホ記録の取り込み"
-        Height="600"
-        Width="780"
-        MinHeight="480"
-        MinWidth="680"
+        Height="720"
+        Width="820"
+        MinHeight="600"
+        MinWidth="720"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
@@ -56,60 +56,126 @@
                    Foreground="DarkBlue"
                    Margin="0,0,0,10" TextWrapping="Wrap" />
 
-        <!-- Row 3: 取り込み一覧 -->
-        <DataGrid Grid.Row="3"
-                  ItemsSource="{Binding Items}"
-                  AutoGenerateColumns="False"
-                  CanUserAddRows="False"
-                  CanUserDeleteRows="False"
-                  HeadersVisibility="Column"
-                  GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="#F5F5F5">
-            <DataGrid.Columns>
-                <!-- 取込チェック -->
-                <DataGridCheckBoxColumn Header="取込"
-                                        Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
-                                        Width="45" />
-                <!-- 取込チェック -->
-                <DataGridTextColumn Header="状態"
-                                    Binding="{Binding DuplicateMark}"
-                                    Width="50" IsReadOnly="True" />
-                <!-- 日付 -->
-                <DataGridTextColumn Header="日付"
-                                    Binding="{Binding DateDisplay}"
-                                    Width="90" IsReadOnly="True" />
-                <!-- 作業内容 -->
-                <DataGridTextColumn Header="作業内容"
-                                    Binding="{Binding Description}"
-                                    Width="160" IsReadOnly="True" />
-                <!-- 時刻範囲 -->
-                <DataGridTextColumn Header="時刻"
-                                    Binding="{Binding TimeRange}"
-                                    Width="100" IsReadOnly="True" />
-                <!-- プロジェクト (ComboBox) -->
-                <DataGridTemplateColumn Header="プロジェクト" Width="180">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <ComboBox ItemsSource="{Binding Projects}"
-                                      SelectedItem="{Binding SelectedProject, UpdateSourceTrigger=PropertyChanged}"
-                                      DisplayMemberPath="DisplayName"
-                                      Margin="2" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <!-- 作業分類 (ComboBox、連動) -->
-                <DataGridTemplateColumn Header="作業分類" Width="*">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <ComboBox ItemsSource="{Binding Activities}"
-                                      SelectedItem="{Binding SelectedActivity, UpdateSourceTrigger=PropertyChanged}"
-                                      DisplayMemberPath="Name"
-                                      Margin="2" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-            </DataGrid.Columns>
-        </DataGrid>
+        <!-- Row 3: 上=一覧(読み取り専用) / 下=編集エリア -->
+        <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="160" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 一覧: 行選択で下の編集エリアと連動 -->
+            <DataGrid Grid.Row="0"
+                      ItemsSource="{Binding Items}"
+                      SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      IsReadOnly="False"
+                      SelectionMode="Single"
+                      SelectionUnit="FullRow"
+                      HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal"
+                      AlternatingRowBackground="#F5F5F5">
+                <DataGrid.Columns>
+                    <!-- 取込チェック -->
+                    <DataGridCheckBoxColumn Header="取込"
+                                            Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                            Width="45" />
+                    <!-- 状態 (重複) -->
+                    <DataGridTextColumn Header="状態"
+                                        Binding="{Binding DuplicateMark}"
+                                        Width="50" IsReadOnly="True" />
+                    <!-- 日付 -->
+                    <DataGridTextColumn Header="日付"
+                                        Binding="{Binding DateDisplay}"
+                                        Width="90" IsReadOnly="True" />
+                    <!-- 作業内容 -->
+                    <DataGridTextColumn Header="作業内容"
+                                        Binding="{Binding Description}"
+                                        Width="180" IsReadOnly="True" />
+                    <!-- 時刻範囲 -->
+                    <DataGridTextColumn Header="時刻"
+                                        Binding="{Binding TimeRange}"
+                                        Width="100" IsReadOnly="True" />
+                    <!-- 分類 (確定表示、読み取り専用) -->
+                    <DataGridTextColumn Header="分類"
+                                        Binding="{Binding ClassificationDisplay}"
+                                        Width="*" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- 区切り -->
+            <GridSplitter Grid.Row="1"
+                          Height="5"
+                          HorizontalAlignment="Stretch"
+                          Background="Transparent" />
+
+            <!-- 編集エリア: 選択行のプロジェクト & 作業分類(ドリルダウン) -->
+            <GroupBox Grid.Row="2"
+                      Header="選択行の設定"
+                      DataContext="{Binding SelectedItem}"
+                      Margin="0,8,0,0"
+                      Padding="10">
+                <GroupBox.Style>
+                    <Style TargetType="GroupBox">
+                        <Setter Property="IsEnabled" Value="True" />
+                        <Style.Triggers>
+                            <!-- 未選択なら無効化 -->
+                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </GroupBox.Style>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- プロジェクト -->
+                    <TextBlock Grid.Row="0" Grid.Column="0"
+                               Text="プロジェクト:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,6" />
+                    <ComboBox Grid.Row="0" Grid.Column="1"
+                              ItemsSource="{Binding Projects}"
+                              SelectedItem="{Binding SelectedProject, UpdateSourceTrigger=PropertyChanged}"
+                              DisplayMemberPath="DisplayName"
+                              Margin="0,0,0,6" />
+
+                    <!-- 作業分類 (ドリルダウン) -->
+                    <TextBlock Grid.Row="1" Grid.Column="0"
+                               Text="作業分類:"
+                               VerticalAlignment="Top"
+                               Margin="0,4,10,0" />
+                    <ItemsControl Grid.Row="1" Grid.Column="1"
+                                  ItemsSource="{Binding DrillLevels}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{Binding Options}"
+                                          SelectedItem="{Binding Selected, UpdateSourceTrigger=PropertyChanged}"
+                                          DisplayMemberPath="DisplayWithMark"
+                                          Margin="0,0,0,4" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 現在の確定分類 -->
+                    <TextBlock Grid.Row="2" Grid.Column="1"
+                               Text="{Binding ClassificationDisplay, StringFormat=確定: {0}}"
+                               Foreground="DarkGreen"
+                               Margin="0,6,0,0" />
+                </Grid>
+            </GroupBox>
+        </Grid>
 
         <!-- Row 4: ボタン -->
         <StackPanel Grid.Row="4"

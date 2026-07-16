@@ -1512,3 +1512,37 @@ QR 試作は無駄ではなく、iOS ショートカットの状態機械実装�
 WorkLogger 本体は Phase 7 で完成。
 本機能はスマホ (iOS) + PC (WPF) の連携拡張。
 外出先記録 → Teams → PC 取り込みのワークフロー。
+
+---
+## ADR-0016: スマホ取り込み画面の作業分類をドリルダウン化 (方針C)
+
+- Status: ✅ Accepted
+- Date: 2026-07-15
+- Version: v1.2.1
+
+### 文脈 (Context)
+Phase 8 のスマホ取り込み画面 (ImportWindow) は、DataGrid の各行に
+プロジェクト/作業分類 ComboBox を持つ「行内編集」方式だった。
+v1.2.0 で作業開始・履歴編集はチケット階層ドリルダウンに対応済みだが、
+この画面だけ旧 Activity 方式のままで、1000 超チケットの案件では
+作業分類の選択が事実上機能しなかった。
+
+### 決定 (Decision)
+取り込み画面を「一覧で行選択 → 下の編集エリアでドリルダウン」方式 (パターンB)
+に作り直した。DataGrid は読み取り専用の一覧に降格し、選択行を
+ImportViewModel.SelectedItem 経由で編集エリアに連動させる。
+ドリルダウン一式は HistoryEditItemViewModel から移植し、
+各 ImportItemViewModel が自前で DrillLevels を保持する (論点1=A)。
+
+### 結果 (Consequences)
+- 1000 超チケットでも根→子→孫と辿って末端まで選択可能に。
+- 履歴編集と UI パターンが統一され、学習コスト・保守コストが低下。
+- 新規レコードのため「選び直し方式 (_original 維持)」は撤廃 (論点2)。
+- 未選択=未確定=取り込み対象外とし、末端未確定行は取り込みガードで弾く (論点5)。
+- 表示系 (DateDisplay/TimeRange/IsDuplicate 等) と重複検出ロジックは温存。
+
+### 代替案 (Alternatives)
+- A案: DataGrid の各行に直接ドリルダウンを埋め込む
+  → 行ごとに可変数の ComboBox を展開する必要があり複雑すぎる。却下。
+- B案: 親 ViewModel が DrillLevels を1個持ち選択行で再構築
+  → 行切り替えのたびに選択状態の退避/復元が必要でかえって複雑。却下。

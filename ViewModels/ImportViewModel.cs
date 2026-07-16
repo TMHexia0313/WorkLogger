@@ -30,6 +30,10 @@ public partial class ImportViewModel : ObservableObject
     /// <summary>取り込み対象一覧。</summary>
     public ObservableCollection<ImportItemViewModel> Items { get; } = new();
 
+    /// <summary>一覧で選択中の行 (編集エリアと連動、方針C)。</summary>
+    [ObservableProperty]
+    private ImportItemViewModel? _selectedItem;
+
     // ─── イベント ───
 
     public event Action<bool>? RequestClose;
@@ -123,25 +127,23 @@ public partial class ImportViewModel : ObservableObject
             return;
         }
 
-        // プロジェクト・作業分類の未選択チェック
-        var incomplete = selected
-            .Where(i => i.SelectedProject is null || i.SelectedActivity is null)
-            .ToList();
+        // プロジェクト & 作業分類(末端まで)の未確定チェック (論点5)
+        var incomplete = selected.Where(i => !i.IsResolved).ToList();
         if (incomplete.Count > 0)
         {
             RequestShowError?.Invoke("未入力",
-                $"{incomplete.Count} 件でプロジェクトまたは作業分類が未選択です。\n" +
-                $"全ての取り込み対象で選択してください。");
+                $"{incomplete.Count} 件でプロジェクトまたは作業分類が未確定です。\n" +
+                $"全ての取り込み対象で、作業分類を末端まで選択してください。");
             return;
         }
 
         try
         {
-            // WorkEntry に変換して JSONL に追記
             int count = 0;
             foreach (var item in selected)
             {
                 var entry = item.ToWorkEntry();
+                if (entry is null) continue;   // 念のため二重ガード (論点5)
                 await _storage.AppendAsync(entry);
                 count++;
             }
@@ -157,6 +159,7 @@ public partial class ImportViewModel : ObservableObject
                 $"取り込みに失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
         }
     }
+
 
     /// <summary>キャンセル。</summary>
     [RelayCommand]
