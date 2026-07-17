@@ -272,146 +272,146 @@ public interface IStorageService
 public class JsonLinesStorage : IStorageService { /* 実装 */ }
 ```
 
-**設計上の意義**:*抽象に依存させることで、将来 SQLite 実装に差し替え*能 (ADR-0020)。
+**設計上の意義**: 抽象に依存させることで、将来 SQLite 実装に差し替え可能 (ADR-0020)。
 
-#### `async` / `awa*t`
+##### `async` / `await`
 
 **本質**: **`await` は「そこで待つ」ではなく「一時停止して呼び出し元に戻る」**
 
 **タイムラインの理解**:
 ```
 Console.WriteLine("A");   *    → A 出力
-await SomeI*OperationAsync();  → ここでメソッド一時停止、呼*出し元に制御が*る
-                                *I/O 完了後にメソッド再開)
-Console.WriteLine(*B");        → B 出力
+await SomeIOOperationAsync();  → ここでメソッド一時停止、呼び出し元に制御が戻る
+                                (I/O 完了後にメソッド再開)
+Console.WriteLine("B");        → B 出力
 ```*
 **ルール**:
-- `async` メソッドの戻り値は `Tas*` または `Task<T>`
-- `async` メソッド*でのみ `await` 使用可
-- **`async void` は*則避*る** (イベントハンドラのみ例外)
-- 例外処*は同期と同じく `try-catch` で OK
+- `async` メソッドの戻り値は `Task` または `Task<T>`
+- `async` メソッド内でのみ `await` 使用可
+- **`async void` は原則避ける** (イベントハンドラのみ例外)
+- 例外処理は同期と同じく `try-catch` で OK
 
-***り値の使い分け**:
+**戻り値の使い分け**:
 
 | 戻り値 | 用途 |
 |---|---|*| `void` (* async) | 通常の同期メソッド |
-| `async voi*` | イベントハンドラ専用 |
-| `async Task` | *り*なしの非同期 (呼び出し元が完了を待てる) |
-| `async*Task<T>` | T 型の結果を返す非同期 |
+| `async void` | イベントハンドラ専用 |
+| `async Task` | 戻り値なしの非同期 (呼び出し元が完了を待てる) |
+| `async Task<T>` | T 型の結果を返す非同期 |
 
-#### 「a*ait 忘れ」の危険性
+##### 「await 忘れ」の危険性
 
-```cs*arp
-// ❌ バグ: 完了を待たずに次に*む
+```csharp
+// ❌ バグ: 完了を待たずに次に進む
 _storage.AppendAsync(entry);
-Hid*Message();  // 書き込み前*呼ばれる可能性
+HideMessage();  // 書き込み前に呼ばれる可能性
 
-// ✅ 正解* 完了を待つ
-await _storage.AppendAsync(*ntry);
+// ✅ 正解: 完了を待つ
+await _storage.AppendAsync(entry);
 HideMessage();
 ```
 
-コンパイラは *CS4*14` 警告を出すが、`_ = ...` で*図的に破棄する場合は抑制可能。
+コンパイラは `CS4014` 警告を出すが、`_ = ...` で意図的に破棄する場合は抑制可能。
 
-#### 「async は*染する」
+##### 「async は伝染する」
 
-非同期メソッドを `await` するには、呼び出し元も*`async` である必要がある。*非同期化を始めると、その連鎖が上位に伝わる。
+非同期メソッドを `await` するには、呼び出し元も `async` である必要がある。一度非同期化を始めると、その連鎖が上位に伝わる。
 
 #### `*` (Discard) の意図的な破棄
 
 ```csharp
-_ =*RunSt*rageExperimentAsync();
+_ = RunStorageExperimentAsync();
 ```
 
-- **戻り*の `Task` を意図的に無視する意*表示**
+- **戻り値の `Task` を意図的に無視する意思表示**
 - `CS4014` 警告を抑制
-- 「投げっぱ*しにします」の宣言
-- **本番コード*は避けるべき** (例外を捕捉できない、完了を追跡できない)
+- 「投げっぱなしにします」の宣言
+- **本番コードでは避けるべき** (例外を捕捉できない、完了を追跡できない)
 
 ##*# `readonly` フィールド
 
 ```csharp
-priv*te readonly string _dataDirectory;*```
+private readonly string _dataDirectory;
 
 - **コンストラクタでしか代入できない**
-- 不変性 *immutability) を担保
+- 不変性 (immutability) を担保
 - スレッドセーフの土台
-- 慣*: private フィールドは `_` プレフィックス
+- 慣習: private フィールドは `_` プレフィックス
 
-####*非同期ファイル I/O
+##### 非同期ファイル I/O
 
 ```csharp
-await File.*ppendAllTextAsync(
+await File.AppendAllTextAsync(
     filePath,
  *  text,
-    new UTF8Encoding(encod*rShouldEmitUTF8Identifier: false),* // BOM なし
+    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), // BOM なし
     cancellationToken);*
-string[] lines = await File.ReadA*lLinesAsync(filePath, cancellation*oken);
+string[] lines = await File.ReadAllLinesAsync(filePath, cancellationToken);
 ```
 
-- **UTF-8 BOM なし**: Po*erShell 等の他*ールとの互換性のため
-- **`Encoding.UTF8` は B*M 付き** なので明示的に `UTF8Encoding(*alse)` を使う
+- **UTF-8 BOM なし**: PowerShell 等の他ツールとの互換性のため
+- **`Encoding.UTF8` は BOM 付き** なので明示的に `UTF8Encoding(false)` を使う
 
-#### `Path.Combine` の重*性
+##### `Path.Combine` の重要性
 
 ```csharp
-Path.Combine(_dataDir*ctory, "*ogs")  // OS 依存の区切り文字を自動処理
+Path.Combine(_dataDirectory, "logs")  // OS 依存の区切り文字を自動処理
 ```
 
-- *indows: `\`*Linux: `/`
+- Windows: `\`、Linux: `/`
 - 余分な区切り文字を自動整理
-- **文字列*結は*対避ける** (バグの温床)
+- **文字列連結は絶対避ける** (バグの温床)
 
-#### `Directory.Cr*ateDirectory* の冪等性
+##### `Directory.CreateDirectory` の冪等性
 
 ```csharp
-Directory.CreateD*rectory(_logsDirectory);
+Directory.CreateDirectory(_logsDirectory);
 ```
 
-- 既に*在してもエラーにならない
--*中間ディレクトリも自動作成
-- PS7 の `New-Item -F*rce -*temType Directory` と同じ発想
+- 既に存在してもエラーにならない
+- 中間ディレクトリも自動作成
+- PS7 の `New-Item -Force -ItemType Directory` と同じ発想
 
 #### `StringBuilder` の使いどころ
 
 ```csharp
-var *b = new StringBuilder();
-foreach (*ar entry in lo*ded)
+var sb = new StringBuilder();
+foreach (var entry in loaded)
 {
     sb.AppendLine($"...");
 *
 ```
 
-- **文字列連結が繰り返される場合**は*須級
-- `string` はイミュータブルなので `+` で*回新しいオブジェクトが作られる
-- ループ内での*字列組み立てには `StringBuilder` を使う
+- **文字列連結が繰り返される場合**は必須級
+- `string` はイミュータブルなので `+` で毎回新しいオブジェクトが作られる
+- ループ内での文字列組み立てには `StringBuilder` を使う
 
-####*文字列補間の書式指定子
+##### 文字列補間の書式指定子
 
 ```csharp
-$"*entry.StartTime:HH:mm:ss}"
+$"{entry.StartTime:HH:mm:ss}"
 ```
 
 - *:HH:mm:ss` で日時フォーマット指定
-- `.To*tring("HH:mm:ss")` と等価だが短い
+- `.ToString("HH:mm:ss")` と等価だが短い
 
 ### 詰まったこと
 
 #### async void の理解が最初曖昧だった
 
-**症状**: 質問1「`Method*()` を呼んで `Console.WriteLine("C")` *順序」で、`A → B → C` と答えた (正*は `A → C → B`)。
+**症状**: 質問1「`Method()` を呼んで `Console.WriteLine("C")` の順序」で、`A → B → C` と答えた (正解は `A → C → B`)。
 
-**原因**: 「メソッドを呼んだ**了まで待つ」という同期的な感覚が抜けていなかった。`await` は*一時停止して*び出し元に戻る」動作をする。
+**原因**: 「メソッドを呼んだら完了まで待つ」という同期的な感覚が抜けていなかった。`await` は「一時停止して呼び出し元に戻る」動作をする。
 
-**対処**: タイムライ*図で動きを追って理解。**「`await` に到達したら制御が戻る」***を核心キーワードとして記憶。
+**対処**: タイムライン図で動きを追って理解。**「`await` に到達したら制御が戻る」** を核心キーワードとして記憶。
 
-**学び**: 非*期処理の理解は「感覚」ではなく「タイムライン」で追*のが確実。
+**学び**: 非同期処理の理解は「感覚」ではなく「タイムライン」で追うのが確実。
 
 ### 参考リンク
 
-- Microsoft*Learn (async/await): https://learn*microsoft.com/ja-jp/dotnet/csharp/*synchronous-programming/
-- Microso*t*Learn (File I/O): https://learn.mi*rosoft.com/ja-jp/dotnet/api/system*io.file
-- Microsoft Learn (St*ingBuilder): https://learn.microso*t.com/ja-jp/dotnet/api/system.text*stringbuilder
+- Microsoft Learn (async/await): https://learn.microsoft.com/ja-jp/dotnet/csharp/asynchronous-programming/
+- Microsoft Learn (File I/O): https://learn.microsoft.com/ja-jp/dotnet/api/system.io.file
+- Microsoft Learn (StringBuilder): https://learn.microsoft.com/ja-jp/dotnet/api/system.text.stringbuilder
 
 ---
 ---
@@ -1016,81 +1016,82 @@ if (dialog.ShowDialog() == true) { /* OK */ }
 
 **値の意味**:
 - `true`: OK 押**- `false`: Cancel 押下
-- `null`: Dia*ogResult 未設定 (× クローズ*の特殊ケース)
+- `null`: DialogResult 未設定 (× クローズ等の特殊ケース)
 
 #### ComboBox の使い方
 
-**基*パターン**:
+**基本パターン**:
 ```xml
-<ComboBox x:Name="p*ojectComboBox"
-          *isplayMemberPath="DisplayName"
-   *      SelectionChanged="ProjectCom*oBox_SelectionChanged"*/>
+<ComboBox x:Name="projectComboBox"
+          DisplayMemberPath="DisplayName"
+          SelectionChanged="ProjectComboBox_SelectionChanged" />
 ```
 
 **特徴**:
-- **`ItemsSource`**: リストを渡すだけで*動表示 (ItemsControl と同じ思想)
-- **`Disp*ayMemberPath`**: オブジェクトのど*プロパティを表示するか
+- **`ItemsSource`**: リストを渡すだけで自動表示 (ItemsControl と同じ思想)
+- **`DisplayMemberPath`**: オブジェクトのどのプロパティを表示するか
 - **`SelectionChanged`**: 選択変更時のイベント
-- **`S*lectedItem`**: 選択された要素そのもの (object* 型)
+- **`SelectedItem`**: 選択された要素そのもの (object? 型)
 
-#### *omboBox の連動更新 (プロジェクト → 作業分類)
+##### ComboBox の連動更新 (プロジェクト → 作業分類)
 
-```*sharp
-private void ProjectComboBox*SelectionChanged(object sender, S*lectionChangedEventArgs e)
+```csharp
+private void ProjectComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
 {
-    i* (projectComboBox.SelectedItem is *rojectMaster selectedProject)
-    *
-        activityCom*oBox.ItemsSource = selectedProject*Activities;
-        if (selectedPr*ject.Activities.Count > 0)
-       *{
-            activityComboBox.Sel*ctedIndex = 0;*        }
+    if (projectComboBox.SelectedItem is ProjectMaster selectedProject)
+    {
+        activityComboBox.ItemsSource = selectedProject.Activities;
+        if (selectedProject.Activities.Count > 0)
+        {
+            activityComboBox.SelectedIndex = 0;
+        }
     }
 }
 ```
 
 **ポイント**:
--*`is` パターンで*チェック + キャスト
-- 選択されたプロジェクトの Activit*es を*業分類 ComboBox に流し込む
-- 初期選択も設定 (UX *上)
+- `is` パターンで型チェック + キャスト
+- 選択されたプロジェクトの Activities を作業分類 ComboBox に流し込む
+- 初期選択も設定 (UX 向上)
 
 #### TextBox の複数行入力
 
-**メモ欄のような*数行入力**:
-```*ml
+**メモ欄のような複数行入力**:
+```xml
 <TextBox x:Name="notesTextBox"
-*        Height="60"
-         Accep*sReturn="True"           ←*Enter で改行
-         TextWrapping="W*ap"            ← 長文で折り返し*         VerticalScrollBarVisibili*y="Auto" />
+         Height="60"
+         AcceptsReturn="True"           ← Enter で改行
+         TextWrapping="Wrap"            ← 長文で折り返し
 ```
 
 **Enter キーの挙動**:
-* 通常の TextBox: Enter*で「開始」ボタン発火 (`IsDefault` の効*)
-- **`AcceptsReturn="True"` の Tex*Box**: Enter で改行
+- 通常の TextBox: Enter で「開始」ボタン発火 (`IsDefault` の効果)
+- **`AcceptsReturn="True"` の TextBox**: Enter で改行
 
 #### 入力値バリデーション
-***必*項目チェックのベストプラクティス**:
+**必須項目チェックのベストプラクティス**:
 ```csharp
-if (*tring.IsNullOrWhiteSpace(descripti*nTextBox.Text))
+if (string.IsNullOrWhiteSpace(descriptionTextBox.Text))
 {
-    MessageBox.S*ow("作業内容を入力してください。", ...);
-    des*riptionTextBox.Focus();   // ← エラー*目にフォーカスを戻す
+    MessageBox.Show("作業内容を入力してください。", ...);
+    descriptionTextBox.Focus();   // ← エラー項目にフォーカスを戻す
     return;
 }
 ```
 
-**`I*NullOrWhiteSpace` の意義**:
+**`IsNullOrWhiteSpace` の意義**:
 - `null` * 空文字 `""` / 空白のみ `"   "` を一発でチェック
 * `== ""` だと空白のみを見逃す
-- PS7 の `:IsNu*lOrWhiteSpace($x)` と同じ
+- PS7 の `[string]::IsNullOrWhiteSpace($x)` と同じ
 
-**エラー時のフォー*ス移動**:
-- MessageBox 閉じた後、エラー項目にフォー*スを戻す
+**エラー時のフォーカス移動**:
+- MessageBox 閉じた後、エラー項目にフォーカスを戻す
 - UX 向上、ユーザーが即座に修正できる
 
-#### コ*ストラクタ引数による依存注入
+##### コンストラクタ引数による依存注入
 
 **なぜコンストラクタで渡す?**:*```csharp
-public TaskStartDialog(I*eadOnlyList<ProjectMaster> project*)
+public TaskStartDialog(IReadOnlyList<ProjectMaster> projects)
 {
     InitializeComponent();
    *_projects = projects;
@@ -1098,63 +1099,63 @@ public TaskStartDialog(I*eadOnlyList<ProjectMaster> project*)
 }*```
 
 - **必須データを "作れた時点で確定" させる**
--***後から null になるリスクを排除**
-- **readonl* フィールドに保存** → 途中で変更されない保証
-- **他の選択*の欠点**:
-    - `public` フィールド代入: 代入し*れバグの温床
-    - static 共有: グローバル状態、テス*困難
+- **後から null になるリスクを排除**
+- **readonly フィールドに保存** → 途中で変更されない保証
+- **他の選択肢の欠点**:
+    - `public` フィールド代入: 代入し忘れバグの温床
+    - static 共有: グローバル状態、テスト困難
 
 #### 入力値保持プロパティ
 
 ```csharp
-pub*ic string SelectedProjectId { get;*private set; } = "";
-public string*InputDescription { get; private se*; } = "";
-public string? InputRedm*neIssueId { get; private set; }
-pu*lic string? InputNotes { get; priv*te set; }
+public string SelectedProjectId { get; private set; } = "";
+public string InputDescription { get; private set; } = "";
+public string? InputRedmineIssueId { get; private set; }
+public string? InputNotes { get; private set; }
 ```
 
 **設計方針**:
-- **外部から読*取り可、書き込み不可** (`private set`)
-- **初*値 `""`** で null 参照エラー防止
-- **任意項目は *string?`** で null 許容
-- **`{ get; p*ivate set; }` パターン** = S4 の `TimeT*acker.State` と同じ
+- **外部から読み取り可、書き込み不可** (`private set`)
+- **初期値 `""`** で null 参照エラー防止
+- **任意項目は `string?`** で null 許容
+- **`{ get; private set; }` パターン** = S4 の `TimeTracker.State` と同じ
 
-#### 空文字の null 正*化
+##### 空文字の null 正規化
 
 ```csharp
-InputRedmineIssueId =*string.IsNullOrWhiteSpace(redmineI*sueIdTextBox.Text)
+InputRedmineIssueId = string.IsNullOrWhiteSpace(redmineIssueIdTextBox.Text)
     ? null
-    * redmineIssueIdTextBox.Text.Trim()*
+    : redmineIssueIdTextBox.Text.Trim();
 ```
 
 **意義**:
-- **空文字 `""` と null *混在すると集計時に困る**
-- **業務ロジック上「入力なし」は n*ll に統一**
+- **空文字 `""` と null が混在すると集計時に困る**
+- **業務ロジック上「入力なし」は null に統一**
 - **`Trim()` で前後の空白削除**
 
 *### 段階的実装のパターン
 
-**S7 の実装は 6 ステップに分***:
+**S7 の実装は 6 ステップに分割**:
 1. S7-1: 座学
-2. S7-2: ダイアログ骨格 (*の器)
+2. S7-2: ダイアログ骨格 (空の器)
 3. S7-3: ComboBox の連動更新
 4. S7-*: TextBox 入力欄追加 (見た目完成)
-5. S7-5: バ*デーション + 値保持
-6. S7-6: MainWindow から*力値受け取り (完成)
+5. S7-5: バリデーション + 値保持
+6. S7-6: MainWindow から入力値受け取り (完成)
 
 **利点**:
-- 各段階で動作確認できる*- 詰まったら 1 段階前に戻れる
-- コミット単位を細かくできる *今回は最終コミットで一括だが)
-- 「動く汚いコード」→「バリデーシ*ン追加」→「本物の入力反映」の順で完成度を上げる
+- 各段階で動作確認できる
+- コミット単位を細かくできる (今回は最終コミットで一括だが)
+- 「動く汚いコード」→「バリデーション追加」→「本物の入力反映」の順で完成度を上げる
 
-### 詰まった*と
+#### 詰まったこと
 
-なし (S7 は座学と実装が段階的で、詰まる箇所がなかった)。*
+なし (S7 は座学と実装が段階的で、詰まる箇所がなかった)。
 ### 参考リンク
 
-- Microsoft Learn (Dia*og boxes overview): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/app-development/dialog-boxes-ov*rview
-- Microsoft Learn (ComboBox)* https://learn.microsoft.com/ja-jp*dotnet/api/system.windows.controls*combobox
-- Microsoft Learn (TextBo*.AcceptsReturn): https://learn.mic*osoft.com/ja-jp/dotnet/api/system.*indows.controls.textbox.acceptsret*rn
+- Microsoft Learn (Dialog boxes overview): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/app-development/dialog-boxes-overview
+- Microsoft Learn (ComboBox): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.combobox
+- Microsoft Learn (TextBox.AcceptsReturn): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.controls.textbox.acceptsreturn
 
 ---
 
@@ -1872,25 +1873,25 @@ Phase 2.2 段階 2 として、SummaryWindow を実装し、集計結果を Data
         <DataGridTextColumn Header="プロジェクト"
                             Binding="{Binding ProjectDisplayName}"
                             Width="*" />
-        <DataGridTextColumn H*ader="時間 (h)"
-                    *       Binding="{Binding TotalHour*, StringFormat=F2}"
-              *             Width="100" />
-    </*ataGrid.Columns>
+        <DataGridTextColumn Header="時間 (h)"
+                            Binding="{Binding TotalHours, StringFormat=F2}"
+                            Width="100" />
+    </DataGrid.Columns>
 </DataGrid>
 ```
 
-**読み取り*用の集計表示**に必要な属性:
-- `AutoGenerateCol*mns="False"`* 明示的に列定義
-- `CanUserAddRows="False"**/ `CanUserDeleteRows="False"`: 編集禁*
-- `IsReadOnly="True"`: セル編*禁止
-- `SelectionMode="Single"`: 単一選*
-- `HeadersVisibility="Column*`: 列ヘッダのみ
-- `GridLinesVisibility="*orizontal"`: 横罫線のみ
-- `Altern*tingRowBackground="#F5F5F5"`: 縞々表示*
-#### StringFormat による*式指定
+**読み取り専用の集計表示**に必要な属性:
+- `AutoGenerateColumns="False"`: 明示的に列定義
+- `CanUserAddRows="False"` / `CanUserDeleteRows="False"`: 編集禁止
+- `IsReadOnly="True"`: セル編集禁止
+- `SelectionMode="Single"`: 単一選択
+- `HeadersVisibility="Column"`: 列ヘッダのみ
+- `GridLinesVisibility="Horizontal"`: 横罫線のみ
+- `AlternatingRowBackground="#F5F5F5"`: 縞々表示
+##### StringFormat による書式指定
 
 ```xml
-Binding="{Binding Tota*Hours, StringFormat=F2}"
+Binding="{Binding TotalHours, StringFormat=F2}"
 ```
 
 -*`F2`: 小数点 2 桁（例: 1.5 → 1.50）
@@ -1898,347 +1899,351 @@ Binding="{Binding Tota*Hours, StringFormat=F2}"
 ####**の書式カスタマイズ (ElementStyle)
 
 ```xml
-<*ataGridTextColumn*Header="時間 (h)"
-                  * Binding="{Binding TotalHours, Str*ngFormat=F2}"
-                    *idth="100">
-    <DataGridTextColum*.El*mentStyle>
-        <Style TargetTy*e="TextBlock">
-            <Setter*Property="HorizontalAlignment" Val*e="Right"*/>
+<DataGridTextColumn Header="時間 (h)"
+                    Binding="{Binding TotalHours, StringFormat=F2}"
+                    Width="100">
+    <DataGridTextColumn.ElementStyle>
+        <Style TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
-    </DataGrid*extColumn.ElementStyle>
-</DataGrid*extColumn>
+    </DataGridTextColumn.ElementStyle>
+</DataGridTextColumn>
 ```
 
-数値列は右寄せ* Excel の慣習。
+数値列は右寄せ、Excel の慣習。
 
-#### メニューバー (Menu / M*nuItem)
+##### メニューバー (Menu / MenuItem)
 
 ```xml
 <Menu>
-    <MenuIt*m*Header="ファイル(_F)">
-        <MenuIt*m Header="集計を表示(_S)" Click="ShowSu*maryMenu*tem_Click">
-            <MenuItem.*con>
-                <TextBlock Te*t="&#xE9F*;"
-                           Font*amily="Segoe MD*2 Assets"
-                        *  FontSize="14"
-                  *        Foreground="DarkBlue" />
- *          </MenuItem.Icon>
-       *</MenuIt*m>
+    <MenuItem Header="ファイル(_F)">
+        <MenuItem Header="集計を表示(_S)" Click="ShowSummaryMenuItem_Click">
+            <MenuItem.Icon>
+                <TextBlock Text="&#xE9F9;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="14"
+                           Foreground="DarkBlue" />
+            </MenuItem.Icon>
+        </MenuItem>
         <Separator />
-        <*enuItem Header="終了(_X)" Click="Exi*MenuItem_Click" />
+        <MenuItem Header="終了(_X)" Click="ExitMenuItem_Click" />
     </MenuItem>*</Menu>
 ```
 
 **ポイント**:
-- `(_F)`: A*t+F でメニュー開閉のショ*トカット
-- `<MenuItem.Icon>`: アイコンフォント*埋め込み可能
-- `<Separ*tor />`: メニュー項目の区切り線
-- Phase 2.1 の*イコン統一思*を継承
+- `(_F)`: Alt+F でメニュー開閉のショートカット
+- `<MenuItem.Icon>`: アイコンフォントを埋め込み可能
+- `<Separator />`: メニュー項目の区切り線
+- Phase 2.1 のアイコン統一思想を継承
 
 #### DatePicker による月選択 UX 改善
-***Phase 2.2 段階 2 での気づき**:*前月/次月ボタンだけだと、1 年前を見るのに 12 回連*が必要。
+**Phase 2.2 段階 2 での気づき**: 前月/次月ボタンだけだと、1 年前を見るのに 12 回連打が必要。
 
 **DatePicker 追加で解決**:
-```xml*<DatePicker x:*ame="monthDatePicker"
-            *idth="130"
-            SelectedDat*Format="Short"
-            Selecte*DateChanged="M*nthDatePicker_SelectedDateChanged"*/>
-```
+<DatePicker x:Name="monthDatePicker"
+            Width="130"
+            SelectedDateFormat="Short"
+            SelectedDateChanged="MonthDatePicker_SelectedDateChanged" />
+
 
 **メリット**:
 - ✅ カレンダーポップアップで**的な月選択
 - ✅ テキスト入力で直接ジャンプ（例:*`2025/01/01` → Enter）
-- ✅ WPF 標準、依*ゼ*
+- ✅ WPF 標準、依存ゼロ
 - ✅ 既存の前月/今月/次月ボタンと併用可能
 
-**選*日を月初に変換**:
+**選択日を月初に変換**:
 ```csharp
-var selected * monthDatePicker.SelectedDate.Valu*;
-_currentMonth*= new DateTimeOffset(
-    selected*Year, selected.Month, 1, 0, 0, 0,
-*   _currentMonth.Offset);*```
+var selected = monthDatePicker.SelectedDate.Value;
+_currentMonth = new DateTimeOffset(
+    selected.Year, selected.Month, 1, 0, 0, 0,
+   _currentMonth.Offset);
+```
 
-「日を選んでも、その月の初日として扱う」= 月単*のジャンプが目的。
+「日を選んでも、その月の初日として扱う」= 月単位のジャンプが目的。
 
-#### 双方向イベントの循環防止フ*グ
+##### 双方向イベントの循環防止フラグ
 
-**問題**: DatePicker の `SelectedD*te` をコード側で変更すると `SelectedDateChan*ed` が発火して無限ループの可能性。
+**問題**: DatePicker の `SelectedDate` をコード側で変更すると `SelectedDateChanged` が発火して無限ループの可能性。
 
-**解***: フラグで再帰呼び出しを防ぐ:
-```cs*arp
-private bool _updatingDatePick*r = false;
+**解決**: フラグで再帰呼び出しを防ぐ:
+```csharp
+private bool _updatingDatePicker = false;
 
 // コード側からの代入時
-_updatin*DatePicker = true;
-mon*hDatePicker.SelectedDate = _curren*Month.DateTime;
-_updatingDatePicke* = false;
+_updatingDatePicker = true;
+monthDatePicker.SelectedDate = _currentMonth.DateTime;
+_updatingDatePicker = false;
 
-// イベントハンドラで早*リターン
-private async void MonthDateP*cker_SelectedDateChanged(...)
+// イベントハンドラで早期リターン
+private async void MonthDatePicker_SelectedDateChanged(...)
 {
-  * if (_updating*atePicker) return;
+    if (_updatingDatePicker) return;
     // ...
 }
-``*
+```
 
-**実務で頻出パターン**: 双方向*イベントを持つ UI では、フラグで循環を止める。
+**実務で頻出パターン**: 双方向イベントを持つ UI では、フラグで循環を止める。
 
-#### as*nc void ラム*式によるイベントハンドラ
+##### async void ラムダ式によるイベントハンドラ
 
 ```csharp
-Loaded += *sync*(s, e) =>
+Loaded += async (s, e) =>
 {
-    _updatingDatePicke* = true;
-    monthDatePicker.Selec*edDate = _currentMonth.DateTime;
- *  _updatingDat*Picker = false;
+    _updatingDatePicker = true;
+    monthDatePicker.SelectedDate = _currentMonth.DateTime;
+    _updatingDatePicker = false;
 
-    await Refresh*sync();
+    await RefreshAsync();
 };
 ```
 
-**Loaded イベントで初回集計*実行**:
-- コンスト*クタは同期のため await 不可
-- Loaded*は WPF ライフサイクルで UI 描画準備完了後に*火
-- イベントハンドラは async void OK (Day 3*の学び)
-- ラム*式で async を使えば簡潔に書ける
+**Loaded イベントで初回集計を実行**:
+- コンストラクタは同期のため await 不可
+- Loaded は WPF ライフサイクルで UI 描画準備完了後に発火
+- イベントハンドラは async void OK (Day 3 の学び)
+- ラムダ式で async を使えば簡潔に書ける
 
-#### 月末の計算パター*
-
-```*sharp
-var from = _currentMonth;   *          // 月初 00:00:00
-var to = *currentMonth.AddMonths(1).A*dSeconds(-1);  // 月末 23:59:59
-```
-***「AddMonths(1) して 1 秒戻す」パターン**:
--*月末の日数（28, 30, 31）を意識せ*に済む
-- どの月でも正確に*末を計算
-
-#### DataGrid の SelectedItem*と パターンマッチング
+##### 月末の計算パターン
 
 ```csharp
-private voi* ProjectDataGrid_Selection*hanged(...)
+var from = _currentMonth;             // 月初 00:00:00
+var to = _currentMonth.AddMonths(1).AddSeconds(-1);  // 月末 23:59:59
+```
+**「AddMonths(1) して 1 秒戻す」パターン**:
+- 月末の日数（28, 30, 31）を意識せずに済む
+- どの月でも正確に月末を計算
+
+##### DataGrid の SelectedItem と パターンマッチング
+
+```csharp
+private void ProjectDataGrid_SelectionChanged(...)
 {
-    if (projectDataG*id.SelectedItem is ProjectSummary *electedProject)
+    if (projectDataGrid.SelectedItem is ProjectSummary selectedProject)
     {
-        acti*ityDataGrid.*temsSource = selectedProject.Activ*tySummaries;
-        selectedProje*tLabel.Text = $"作業分類別* {selectedProject.ProjectDisplayNa*e}";
+        activityDataGrid.ItemsSource = selectedProject.ActivitySummaries;
+        selectedProjectLabel.Text = $"作業分類別: {selectedProject.ProjectDisplayName}";
     }
     else
     {
-        *ctivityDataGrid.ItemsSource = null*
-        selectedProjectLabel.Text*= "*業分類別 (プロジェクトを選択してください)";
+        activityDataGrid.ItemsSource = null;
+        selectedProjectLabel.Text = "作業分類別 (プロジェクトを選択してください)";
     }
 }
 ```
 
-Day 4 で学んだパターンマッチングを DataGrid で*用。
+Day 4 で学んだパターンマッチングを DataGrid で応用。
 
-#### マスター・ディテ*ル連動 UI
+##### マスター・ディテール連動 UI
 
-**2 つの DataGrid でエク*プローラー風 UI**:
-- 上: マ*ター (プロジェクト別)
-- 下: ディテール (選択したプロジェク*の作業分類)
+**2 つの DataGrid でエクスプローラー風 UI**:
+- 上: マスター (プロジェクト別)
+- 下: ディテール (選択したプロジェクトの作業分類)
 
-**Phase 2.3 の MVVM リファクタで検***:
-- 現状は SelectionChanged イベントで手動*御 (コードビハインド*
-- MVVM 化後は `SelectedItem` を Bindi*g で自動連動可*
+**Phase 2.3 の MVVM リファクタで検討**:
+- 現状は SelectionChanged イベントで手動制御 (コードビハインド)
+- MVVM 化後は `SelectedItem` を Binding で自動連動可
 
 #### 一時テストコードの削除タイミング
 
-**S9-6a の*B*sinessDayCalculator と同じパターン**:
-- 段* 1 完了時: `*estSummaryServiceAsync` で動作確認
-- 段階*2 完了時: 削除、本番の S*mmaryWindow に置き換え
+**S9-6a の BusinessDayCalculator と同じパターン**:
+- 段階 1 完了時: `TestSummaryServiceAsync` で動作確認
+- 段階 2 完了時: 削除、本番の SummaryWindow に置き換え
 
-**「独立コンポーネント → *合*→ 一時テスト削除」の 3 段階**が定着。
+**「独立コンポーネント → 統合 → 一時テスト削除」の 3 段階**が定着。
 
-### 「*いにくさに気づく」姿勢
+### 「使いにくさに気づく」姿勢
 
-Phase 1 の「これでいいん*っけ？」（キャンセル削除）、
+Phase 1 の「これでいいんだっけ？」（キャンセル削除）、
 Phase 2.1 の「ボタンの上はだ**ぽい」（アイコン統一）、
-Phase 2.2 の「ボタン連打だるい」*D*tePicker 追加）。
+Phase 2.2 の「ボタン連打だるい」（DatePicker 追加）。
 
-**動いた=完成で*わらせない品質意識**が Phase 2 の各*階で発揮された。
+**動いた=完成で終わらせない品質意識**が Phase 2 の各段階で発揮された。
 
 ### 参考リンク
 
-- Microsoft Learn (DataGrid): https*//learn.microsoft.com/ja-jp/dotnet*desktop/wpf/controls/datagrid
-- Microsoft Learn (Men): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/menu*overview
-- Microsoft Learn (DatePicker): https://learn.*icrosoft.com/ja-jp/dotnet/desktop/*pf/controls/datepicker
+- Microsoft Learn (DataGrid): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/datagrid
+- Microsoft Learn (Menu): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/menu-overview
+- Microsoft Learn (DatePicker): https://learn.microsoft.com/ja-jp/dotnet/desktop/wpf/controls/datepicker
 
 ---*
-## 2026-07-07 (Day 14: Phase 2.2 *階 3 - Excel エクスポート)
+### 2026-07-07 (Day 14: Phase 2.2 段階 3 - Excel エクスポート)
 
 ### 学習ゴール
 
-Ph*se 2.2 段階 3 として、ClosedXML NuGet パッ*ージを導入し、
-月次工数報告として上長にそのまま提出できる 3 シー*構成の Excel を出力する。
+Phase 2.2 段階 3 として、ClosedXML NuGet パッケージを導入し、
+月次工数報告として上長にそのまま提出できる 3 シート構成の Excel を出力する。
 
 ### 理解したこと
 
-####*NuGet パッケージマネージャー
+##### NuGet パッケージマネージャー
 
-**.NET エコシステムの依*管理ツール**。R*EL の dnf、Python の pip と同じ思想。
+**.NET エコシステムの依存管理ツール**。RHEL の dnf、Python の pip と同じ思想。
 
-**イン*トール方法**:
-- GUI: プロジェクト右クリック → NuGe* パッケージの管理*- CLI: `dotnet add package ClosedX*L`
+**インストール方法**:
+- GUI: プロジェクト右クリック → NuGet パッケージの管理
 
 **`.csproj` の変更**:
 ```xml
-<Ite*Group>
-    <PackageReference Inclu*e="ClosedXML" Version="0.104.x" />*</ItemGroup>
+<ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.104.x" />
 ```
 
 **依存の自動解決**:
-- C*osedXML 導入 → `DocumentFormat.OpenX*l`、`ExcelNumberFormat` 等も自動取得
-- `%*SERPROFILE%\.nuget\packages\` に展開
-***RHEL/dnf との対比**:
-| RHEL/dnf | .N*T/NuGet |
+- ClosedXML 導入 → `DocumentFormat.OpenXml`、`ExcelNumberFormat` 等も自動取得
+- `%USERPROFILE%\.nuget\packages\` に展開
+**RHEL/dnf との対比**:
+| RHEL/dnf | .NET/NuGet |
 |---|*--|
-| `dnf install httpd` | `dotne* add package ClosedXML` |
-| `/etc/*um.repos.d/`*| `nuget.config` |
-| RPM の依存関係解決 |*NuGet の依存関係解決 |
+| `dnf install httpd` | `dotnet add package ClosedXML` |
+| `/etc/yum.repos.d/` | `nuget.config` |
+| RPM の依存関係解決 | NuGet の依存関係解決 |
 
-#### ClosedXML の基* API
+##### ClosedXML の基本 API
 
-**Excel ファイル (.xlsx) を C# から*うライブラリ**。*
+**Excel ファイル (.xlsx) を C# から扱うライブラリ**。
 **基本パターン**:
 ```csharp
-using var w*rkbook = new XLWorkbook();
-var she*t = workbook.Worksheets.Add("シート名"*;
+using var workbook = new XLWorkbook();
+var sheet = workbook.Worksheets.Add("シート名");
 sheet.Cell("A1").Value = "値";
-sh*et.Cell("A1").Style.Font.Bold = tr*e;
-workbook.SaveAs("output.xlsx");*```
+sheet.Cell("A1").Style.Font.Bold = true;
+workbook.SaveAs("output.xlsx");
+```
 
 **主要クラス**:
-- `XLWorkbook`: Ex*el ファイル全体
-- `IXLWorksheet`: 1 つのシー*
+- `XLWorkbook`: Excel ファイル全体
+- `IXLWorksheet`: 1 つのシート
 - `IXLCell`: 1 つのセル
-- `IXLRange`:*セル範囲
+- `IXLRange`: セル範囲
 
 **書式設定**:
-- `Style.Font.Bold*= true`
-- `Style.Fill.BackgroundCo*or = XLColor.LightGray`
-- `Style.N*mberFormat.Format = "0.00"`
-- `Sty*e.Border.OutsideBorder = XLBorderS*yleValues.Thin`
+- `Style.Font.Bold = true`
+- `Style.Fill.BackgroundColor = XLColor.LightGray`
+- `Style.NumberFormat.Format = "0.00"`
+- `Style.Border.OutsideBorder = XLBorderStyleValues.Thin`
 
 **便利機能**:
-- `shee*.Columns().AdjustToContents()`: 列幅*動調整
-- `sheet.Range(1, 1, 5, 3)`: 範*指定して一括書式設定
+- `sheet.Columns().AdjustToContents()`: 列幅自動調整
+- `sheet.Range(1, 1, 5, 3)`: 範囲指定して一括書式設定
 
 #### using var 宣言 (C# *+)
 
 ```csharp
-using var workbook =*new XLWorkbook();
+using var workbook = new XLWorkbook();
 // ... 処理 ...
-//*スコープを抜けると自動的に*Dispose()
+// スコープを抜けると自動的に Dispose()
 ```
 
-従来の `using (var wor*book = new XLWorkbook()) { ... }` *簡略版。
-`IDisposable` のリソース管理がシンプル*書ける。
+従来の `using (var workbook = new XLWorkbook()) { ... }` の簡略版。
+`IDisposable` のリソース管理がシンプルに書ける。
 
-#### Task.Run による同期 API の非同期*
+##### Task.Run による同期 API の非同期化
 
 ```csharp
 await Task.Run(()*=>
 {
-    using var workbook = new *LWorkbook();
+    using var workbook = new XLWorkbook();
     // ... 同期処理 ...
  *  workbook.SaveAs(filePath);
-}, ca*cellationToken);
+}, cancellationToken);
 ```
 
-**なぜ Task.Ru***:
+**なぜ Task.Run**:
 - ClosedXML の SaveAs は同期 API
--*ファイル I/O + CPU 処理を含む
-- Task.Run で別*レッド実行 → UI スレッドがブロックされない
+- ファイル I/O + CPU 処理を含む
+- Task.Run で別スレッド実行 → UI スレッドがブロックされない
 
-**S2 の F*le.WriteAllTextAs*nc との違い**:
-- 非同期版 API がある場合: 直接 aw*it
-- 非同期版 API がない場合: Task.Run でラップ*
-#### Microsoft.Win32.SaveFileDial*g
+**S2 の File.WriteAllTextAsync との違い**:
+- 非同期版 API がある場合: 直接 await
+- 非同期版 API がない場合: Task.Run でラップ
+##### Microsoft.Win32.SaveFileDialog
 
-**WPF 標準のファイル保存*イアログ**:
+**WPF 標準のファイル保存ダイアログ**:
 ```csharp
-var saveDialog =*new Microsoft.Win32.SaveFileDialog*{*    Title = "Excel エクスポート先の選択",
+var saveDialog = new Microsoft.Win32.SaveFileDialog
     Filter = "Excel ファイル (*.xlsx)|*.xlsx",
-    DefaultExt = "x*sx",
-    FileName = $"稼働時間集計_{_cur*entMonth:yyyyMM}.xlsx"
+    DefaultExt = "xlsx",
+    FileName = $"稼働時間集計_{_currentMonth:yyyyMM}.xlsx"
 };
 
-if*(saveDialog.ShowDialog() != true) *eturn;  // キャンセル
-// saveDialog.Fil*Name に保存先パスが入る
+if (saveDialog.ShowDialog() != true) return;  // キャンセル
+// saveDialog.FileName に保存先パスが入る
 ```
 
-**追加参照不要**（WPF*に組み込まれている）。
+**追加参照不要**（WPF に組み込まれている）。
 
-#### Process.Start によ*関連付け実行
+##### Process.Start による関連付け実行
 
 ```csharp
-System*Diagnostics.Process.Start(new Syst*m.Diagnostics.ProcessStartInfo
+System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
 {
  *  FileName = saveDialog.FileName,
-*   UseShellEx*cute = true
+    UseShellExecute = true
 });
 ```
 
-**`UseShellEx*cute = true`**:
-- Windows のシェル関連付け*使用
-- `.xlsx` → Excel（or LibreOffic* Calc）で自動的に開く
-- `false` だと実行ファイルパス*して解釈される
+**`UseShellExecute = true`**:
+- Windows のシェル関連付けを使用
+- `.xlsx` → Excel（or LibreOffice Calc）で自動的に開く
+- `false` だと実行ファイルパスとして解釈される
 
-PS7 対比: `Invoke-Item` や*`Start-Process` と同じ発想。
+PS7 対比: `Invoke-Item` や `Start-Process` と同じ発想。
 
-#### try-f*nally によるボタン無効化パターン
+##### try-finally によるボタン無効化パターン
 
 ```csharp
-exp*rtExcelButton.IsEnabled = false;
-t*y
+exportExcelButton.IsEnabled = false;
+try
 {
     // 処理...
 }
 finally
 {
-    e*portExcelButton.IsEnabled =*true;
+    exportExcelButton.IsEnabled = true;
 }
 ```
 
 **UX の基本パターン**:
-- 処理中* 2 重クリック防止
-- 例外が出ても finally で確実に有効*
-- ユーザーが状態を認*できる
+- 処理中の 2 重クリック防止
+- 例外が出ても finally で確実に有効化
+- ユーザーが状態を認識できる
 
 #### 3 シート構成の設計
 
 **サマリ**:
-- 一*で全体把握
+- 一目で全体把握
 - タイトル、期間、生成日時
-- サマリ数値（業務*作業、空白）
+- サマリ数値（業務・作業、空白）
 - プロジェクト別テーブル
 
 **詳細**:
-- 全 *ork エントリを時系列順
-- 9*列（日付、開始、終了、時間、プロジェクト、作業分類、作業内容、Red*ine、メモ）
+- 全 Work エントリを時系列順
+- 9 列（日付、開始、終了、時間、プロジェクト、作業分類、作業内容、Redmine、メモ）
 
 **クロス集計**:
-- プロジェクト × 作業分*のマトリクス
-- 各セル、行合計、列合計、*合計
+- プロジェクト × 作業分類のマトリクス
+- 各セル、行合計、列合計、総合計
 
-**「1 シート見ればわかる」から「詳細に追跡した*」まで対応**。
+**「1 シート見ればわかる」から「詳細に追跡したい」まで対応**。
 
 #### プロジェクト名解決の再利用
 
-```c*harp
-var projects = await _project*epo.LoadAllAsync(cancellationToken*;*var projectNameMap = projects.ToDi*tionary(p => p.Id, p => p.DisplayN*me);
+```csharp
+var projects = await _projectRepo.LoadAllAsync(cancellationToken);
+var projectNameMap = projects.ToDictionary(p => p.Id, p => p.DisplayName);
 ```
 
-**Phase 2.2*段階 1 の SummaryService と同じパターン**。
-関*の分離: ExcelExportService は Excel 生成*集中、
-プロジェクト名は IProjectRepository が担*。
+**Phase 2.2 段階 1 の SummaryService と同じパターン**。
+関心の分離: ExcelExportService は Excel 生成に集中、
+プロジェクト名は IProjectRepository が担当。
+
 
 ### 参考リンク
 
-- ClosedXML GitHub: *ttps://github.com/ClosedXML/Cl*sedXML
-- Microsoft Learn (NuGet): *ttps://learn.microsoft.com/ja-jp/n*get/what-is-nuget
-- Microsoft Lear* (SaveFileDialog): https://learn.m*crosoft.com/ja-jp/dotnet/api/micro*oft.win32.savefiledialog
+- ClosedXML GitHub: https://github.com/ClosedXML/ClosedXML
+- Microsoft Learn (NuGet): https://learn.microsoft.com/ja-jp/nuget/what-is-nuget
+- Microsoft Learn (SaveFileDialog): https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.win32.savefiledialog
 
 ---
 ---
@@ -2731,202 +2736,202 @@ Phase 6-7 の Redmine API 連携時にも "レスポンス構造を確認する"
 - なし (Phase 2.3-4 のパターン応用のため)
  
 ---*
-## 2026-07-07 (Day 18: Phase 2.3-* - SummaryWindow MVVM リファクタ*
+### 2026-07-07 (Day 18: Phase 2.3-6 - SummaryWindow MVVM リファクタ)
 
 ### 学習ゴール
 
-Phase 2.3 のリファクタ* 4 弾として、集計 UI + Excel エクスポートを持つ
-Su*maryW*ndow を MVVM 化する。新概念 (ObservableCol*ection, DataGrid Binding,
-IAsyncRe*ayCommand, partial void* を実装で理解する。
+Phase 2.3 のリファクタ第 4 弾として、集計 UI + Excel エクスポートを持つ
+SummaryWindow を MVVM 化する。新概念 (ObservableCollection, DataGrid Binding,
+IAsyncRelayCommand, partial void) を実装で理解する。
 
 ### 理解したこと
 
-#### Obser*ableCollection<T>
+##### ObservableCollection<T>
 
-**List<T>*との違い**:
-- `List<T>`: 変更通知なし、UI に反*されない
-- `ObservableCollection<T>`: *INotifyCollectionChanged` を実装、要素追加**除で UI 自動更新
+**List<T> との違い**:
+- `List<T>`: 変更通知なし、UI に反映されない
+- `ObservableCollection<T>`: `INotifyCollectionChanged` を実装、要素追加/削除で UI 自動更新
 
 **使い方**:
 ```csharp
-pub*ic ObservableCollection<ProjectSum*ary> Project*ummaries { get; } = new();
+public ObservableCollection<ProjectSummary> ProjectSummaries { get; } = new();
 
-// 更新時*ProjectSummaries.Clear();
-foreach *var p in summary.ProjectSummaries)*{
+// 更新時
+ProjectSummaries.Clear();
     ProjectSummaries.Add(p);
 }
-`*`
+```
 
 **注意**:
 - プロパティは `{ get; }` のみ **etter なし)
-- `Clear` + `Add` で中身を入れ*え (プ*パティ丸ごと差し替えは NG)
+- `Clear` + `Add` で中身を入れ替え (プロパティ丸ごと差し替えは NG)
 
-#### DataGrid の*Binding パターン
+##### DataGrid の Binding パターン
 
-**必須の 2 つの Binding***
-```x*l
-<DataGrid ItemsSource="{Binding *rojectSummaries}"
-          Select*dItem="{Binding SelectedProjectSum*ary}" />
+**必須の 2 つの Binding**:
+```xml
+<DataGrid ItemsSource="{Binding ProjectSummaries}"
+          SelectedItem="{Binding SelectedProjectSummary}" />
 ```
 
 **マスター・ディテール連動**:
-``*csharp
+```csharp
 [ObservableProperty]
 [NotifyPropertyChangedFor(nameof(SelectedProjectActivities))]
-private Projec*Summary? _selectedProjectSummary;
-*public IReadOnlyList<ActivitySumma*y> SelectedProjectActivities =>
-  * SelectedProjectSummary?.ActivityS*mmaries ?? Array.Empty<ActivitySum*ary>();
+private ProjectSummary? _selectedProjectSummary;
+public IReadOnlyList<ActivitySummary> SelectedProjectActivities =>
+    SelectedProjectSummary?.ActivitySummaries ?? Array.Empty<ActivitySummary>();
 ```
 
 **動作の連鎖**:
-1. ユーザーが上の*DataGrid で*択
-2. `SelectedProjectSummary` プロパテ*が変更
-3. `[NotifyPropertyChangedFor(*ameof(*electedProjectActivities))]` の効果
-4* 下の DataGrid が自動更新
+1. ユーザーが上の DataGrid で選択
+2. `SelectedProjectSummary` プロパティが変更
+3. `[NotifyPropertyChangedFor(nameof(SelectedProjectActivities))]` の効果
+4. 下の DataGrid が自動更新
 
-**Phase 2.3-3 *プ*ジェクト → 作業分類連動と同じパターン**、応用可能。*
-#### IAsyncRelayCommand と `[Relay*ommand]` の async 版
+**Phase 2.3-3 のプロジェクト → 作業分類連動と同じパターン**、応用可能。
+##### IAsyncRelayCommand と `[RelayCommand]` の async 版
 
 ```csharp
 [RelayCommand]
-private async Task LoadM*nthAsync() { ... }
+private async Task LoadMonthAsync() { ... }
 ```
 
-**Source G*nerator が生成する Command**:
-- `LoadMo*thCommand` プロパティ (*AsyncRelayCommand 型)
-- 実行中は自動的に Ca*Execute が false (*複実行防止)
+**Source Generator が生成する Command**:
+- `LoadMonthCommand` プロパティ (IAsyncRelayCommand 型)
+- 実行中は自動的に CanExecute が false (重複実行防止)
 
 **XAML**:
 ```xml
-<Button C*mmand="{Binding LoadMonthCommand}"*/>
+<Button Command="{Binding LoadMonthCommand}" />
 ```
 
-#### part*al void On***Changed の拡張ポイント
+##### partial void On***Changed の拡張ポイント
 
-**So*rce Generator が partial void を宣言 →*開発者が実装を提供**:
+**Source Generator が partial void を宣言 → 開発者が実装を提供**:
 
 ```csharp
-partial vo*d OnSelectedDateChanged(DateTime o*dValue, DateTime newValue)*{
-    if (oldValue.Year == newValu*.Year && oldValue.Month == newValu*.Month)
+partial void OnSelectedDateChanged(DateTime oldValue, DateTime newValue)
+    if (oldValue.Year == newValue.Year && oldValue.Month == newValue.Month)
         return;
-    _ = Lo*dMonthAsync*);  // fire and forget
+    _ = LoadMonthAsync();  // fire and forget
 }
 ```
 
 **動作**:
-1. `SelectedDate = newValue;` *行
-2. Source Generator の setter が `*nSelectedDateChanged(old, new)` を自*呼び出し
-3. カ*タムロジックが実行される
+1. `SelectedDate = newValue;` 実行
+2. Source Generator の setter が `OnSelectedDateChanged(old, new)` を自動呼び出し
+3. カスタムロジックが実行される
 
-**Java Getter/Setter*アナ*ジーの真髄**: 属性で*動生成された setter に、
-partial method で拡*ポイントを追加できる*
+**Java Getter/Setter アナロジーの真髄**: 属性で自動生成された setter に、
+partial method で拡張ポイントを追加できる
 
-#### fire and forget パターン (_ = L*adMonthAsync())
+##### fire and forget パターン (_ = LoadMonthAsync())
 
-**partial void は同*メソッド**、async にできない → `_ = ...` で T*sk を discard。
+**partial void は同期メソッド**、async にできない → `_ = ...` で Task を discard。
 
-**Ph*se 1 (S9-3) で学んだパターンの再演**。
+**Phase 1 (S9-3) で学んだパターンの再演**。
 
-#### RequestSaveFileName / Req*estOpenFile の 2 段階イ*ント
+##### RequestSaveFileName / RequestOpenFile の 2 段階イベント
 
-**Phase 2.3-4 の Func<bool> の応用*戻り値付* 2 段階**:
+**Phase 2.3-4 の Func<bool> の応用、戻り値付き 2 段階**:
 
 ```csharp
-public event F*nc<string, string?>? RequestSaveFi*eName;  // 保存先を取得
-public event Fun*<string* bool>? RequestOpenFile;          */ 開くか確認
+public event Func<string, string?>? RequestSaveFileName;  // 保存先を取得
+public event Func<string, bool>? RequestOpenFile;         // 開くか確認
 
 [RelayCommand]
-private as*nc Task ExportEx*elAsync()
+private async Task ExportExcelAsync()
 {
-    var filePath = Req*estSaveFileName?.Invoke(defaultFil*Name);
-    if (string.IsNullOrEmpt*(fil*Path)) return;
+    var filePath = RequestSaveFileName?.Invoke(defaultFileName);
+    if (string.IsNullOrEmpty(filePath)) return;
     
-    // Excel 生*
-    await _excelExportService.Exp*rtAsync(...);
+    // Excel 生成
+    await _excelExportService.ExportAsync(...);
     
-    var shouldO*en = RequestOpenFile*.Invoke(filePath) ?? false;
-    if*(shouldOpen) { Process.Start(...);*}
+    var shouldOpen = RequestOpenFile?.Invoke(filePath) ?? false;
+    if (shouldOpen) { Process.Start(...); }
 }
 ```
 
-**View 側の*装**:
+**View 側の実装**:
 ```csharp
-viewModel.RequestSa*eFileName += HandleRequestSaveFile*ame;  // SaveF*leDialog
-viewModel.RequestOpenFile*+= HandleRequestOpenFile;         *// MessageBox
+viewModel.RequestSaveFileName += HandleRequestSaveFileName;  // SaveFileDialog
+viewModel.RequestOpenFile += HandleRequestOpenFile;         // MessageBox
 ```
 
-**MVVM の疎結合*** ViewModel は SaveFileDialog も Mess*geBox も知らない。
-View が View 固有の関心*を担当。
+**MVVM の疎結合**: ViewModel は SaveFileDialog も MessageBox も知らない。
+View が View 固有の関心を担当。
 
 ### 詰まったこと
 
-#### 想*外 1: Run.Text の TwoWay 例外
+##### 想定外 1: Run.Text の TwoWay 例外
 
 **症状**:*```
-System.InvalidOperationExcepti*n:
-TwoWay または*OneWayToSource バインドは、型 'SummaryRes*lt' の
-読み取*専用プロパティ 'TotalWorkHours' では動作できません*
+System.InvalidOperationException:
+TwoWay または OneWayToSource バインドは、型 'SummaryResult' の
+読み取り専用プロパティ 'TotalWorkHours' では動作できません
 ```
 
-**原因**: `<Run>` タ*の `Text` プロパティは、TextBlock の Text と**
-**デフォルトで Mode=TwoWay**。計算プロパティ (g*t の*) に書き込もうとして例外。
+**原因**: `<Run>` タグの `Text` プロパティは、TextBlock の Text と違い
+**デフォルトで Mode=TwoWay**。計算プロパティ (get のみ) に書き込もうとして例外。
 
 **対処**:
-```xml*<Run Text="{Binding CurrentSummary*TotalWorkHours, Mode=OneWay, ...}"*/>
+<Run Text="{Binding CurrentSummary.TotalWorkHours, Mode=OneWay, ...}" />
 ```
 
-**教訓**: 読み取り専*プロパティを Binding する時は Mode=OneWay を明*。
+**教訓**: 読み取り専用プロパティを Binding する時は Mode=OneWay を明示。
 
-#### 想定外 2: Excel ボタン動*グレーアウト
+##### 想定外 2: Excel ボタン動的グレーアウト
 
-**症状**: 集計完了後も Excel ボタンがグ*ーアウトの*ま。
+**症状**: 集計完了後も Excel ボタンがグレーアウトのまま。
 
-**原因**: `_currentSummary` に `[*otifyCanExecuteChangedFor(nameof(E*portExcelCommand))]`*属性が付いてなかった (前セッション*了時のコミット漏れ)。
+**原因**: `_currentSummary` に `[NotifyCanExecuteChangedFor(nameof(ExportExcelCommand))]` 属性が付いてなかった (前セッション終了時のコミット漏れ)。
 
 **対処**:
 ```csharp
 [ObservableProperty]
 [NotifyPropertyChangedFor(nameof(HasSummary))]
-[NotifyCanExecuteChangedFor(nameof(ExportExcelCommand))]  // ← *これを追加
-private SummaryResult? _curr*ntSummary;
+[NotifyCanExecuteChangedFor(nameof(ExportExcelCommand))]  // ← これを追加
+private SummaryResult? _currentSummary;
 ```
 
-**教訓**: `[RelayCom*and(*anExecute = ...)]` を使う時は、関連プロパティに
-*[NotifyC*nExecuteChangedFor]` を必ず追加。
+**教訓**: `[RelayCommand(CanExecute = ...)]` を使う時は、関連プロパティに
+`[NotifyCanExecuteChangedFor]` を必ず追加。
 
-### V*ew のコード削減
+### View のコード削減
 
 **Before (Phase 2.2 段階 * + 段階 3)**: SummaryWindow.xaml.cs * 200-250 行
-**After (Phase 2.3*6)**: 約 70 行
+**After (Phase 2.3-6)**: 約 70 行
 
 **削減されたもの**:
-- 月切り替え*ジック (Command 化)
-- DataGrid の Selec*ionChanged (*electedItem Binding)
-- サマリ数値の手動更新 *Binding)
-- Excel エクスポートロ*ック (Command 化 + イベント経由)
-- SaveFile*ialog の直接呼び出し (R*questSaveFileName イベント)
+- 月切り替えロジック (Command 化)
+- DataGrid の SelectionChanged (SelectedItem Binding)
+- サマリ数値の手動更新 (Binding)
+- Excel エクスポートロジック (Command 化 + イベント経由)
+- SaveFileDialog の直接呼び出し (RequestSaveFileName イベント)
 
-**残ったもの (*iew 固有の関心)**:
+**残ったもの (View 固有の関心)**:
 - DataContext 設定
-- R*questS*veFileName 購読 (SaveFileDialog)
-- R*questOpenFile 購読 (MessageBox)
-- Lo*ded 時*初回集計
-- 閉じるボタン (View 固有、Command 化しな*)
+- RequestSaveFileName 購読 (SaveFileDialog)
+- RequestOpenFile 購読 (MessageBox)
+- Loaded 時の初回集計
+- 閉じるボタン (View 固有、Command 化しない)
 
 ### Phase *.3 の進捗
 
-- ✅ 2.3-1〜5: D*alog 3 つ + 準備 + 座学 完了
-- ✅ 2.3-6: S*mmaryWindow * 今回
-- ⬜ 2.3-7: MainWindow (集大成*DispatcherTimer の MVVM 化*む)
-- ⬜ 2.3-8: HistoryDisplayItem 廃* + I*alueConverter
+- ✅ 2.3-1〜5: Dialog 3 つ + 準備 + 座学 完了
+- ✅ 2.3-6: SummaryWindow ← 今回
+- ⬜ 2.3-7: MainWindow (集大成、DispatcherTimer の MVVM 化含む)
+- ⬜ 2.3-8: HistoryDisplayItem 廃止 + IValueConverter
 
 **6/8 段階完了、Phase 2.* の終盤へ**。
 
-### 参考リン*
+### 参考リンク
 
-- Microsoft Learn (ObservableCol*ection): https://learn.microsoft.c*m/ja-jp/dotnet/api/system*collections.objectmodel.observable*ollection-1
-- Microsoft Learn (Bin*ing.Mode): https://learn*microsoft.com/ja-jp/dotnet/api/sys*em.windows.data.binding.mode
-- Com*unityToolkit.Mvvm (partial*method): https://learn.microsoft.c*m/ja-jp/dotnet/communitytoolkit/mv*m/generators*observableproperty
+- Microsoft Learn (ObservableCollection): https://learn.microsoft.com/ja-jp/dotnet/api/system.collections.objectmodel.observablecollection-1
+- Microsoft Learn (Binding.Mode): https://learn.microsoft.com/ja-jp/dotnet/api/system.windows.data.binding.mode
+- CommunityToolkit.Mvvm (partial method): https://learn.microsoft.com/ja-jp/dotnet/communitytoolkit/mvvm/generators/observableproperty
 
 ---
 
@@ -4153,7 +4158,7 @@ ContextMenu 経由で MessageBox を出すと一瞬で消える:
   → DefaultItemExcludes で除外。
 - テストは「バグ発見」だけでなく「現状仕様の明文化」に効く。
   start>end 未検証 / オフセット暗黙契約 / IsBackground 二重計上 / 銀行丸め
-  の4つを炙り出し ADR-0018〜0021 に記録。
+  の4つを炙り出し ADR-0035〜0038 に記録。
 - xUnit1051 警告は TestContext.Current.CancellationToken を渡して解消。
 
 ---
@@ -4190,7 +4195,7 @@ ContextMenu 経由で MessageBox を出すと一瞬で消える:
 ### 開発ルール (v1.3.0 で確立)
 - 新規の Service / ロジックは、判断部分を純粋関数に切り出して実装と同じ
   コミットで単体テストを付ける。I/O・UI 層はテストせず手動確認とする
-  (ADR-0017 の方針を踏襲)。
+  (ADR-0034 の方針を踏襲)。
 
 ### 学び
 - I/O とロジックを分離すると、ロジックだけテストで守れて I/O は薄く保てる。
