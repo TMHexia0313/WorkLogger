@@ -19,7 +19,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\WorkLogger.csproj" />
+		<ProjectReference Include="..\..\src\WorkLogger\WorkLogger.csproj" />
 	</ItemGroup>
 
 </Project>
