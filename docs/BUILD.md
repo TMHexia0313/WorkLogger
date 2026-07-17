@@ -6,6 +6,13 @@
 dotnet build
 ```
 
+## テスト実行
+
+```powershell
+dotnet test
+```
+xUnit v3 / Microsoft.Testing.Platform ランナーで実行。全テスト green を確認する。
+
 ## 配布用ビルド (Framework-dependent フォルダ配布)
 
 ```powershell
@@ -37,6 +44,7 @@ WorkLogger配布/
 **配布に含めないもの**:
 - ❌ redmine.dat (API キー、DPAPI 暗号化、各自が設定画面で入力)
 - ❌ WorkLogger.pdb (デバッグ用、配布不要)
+- ❌ app-logs/ (診断ログ、実行時に生成、配布不要)
 
 ## 設定ファイルの扱い
 

@@ -1,0 +1,76 @@
+WorkLogger — Third-Party Notices
+=================================
+
+This software includes the following third-party components.
+Each is distributed under its own license, reproduced below.
+
+All bundled runtime dependencies are licensed under permissive licenses
+(MIT / Apache License 2.0). No copyleft (GPL/LGPL) components are included.
+
+-------------------------------------------------------------------------------
+Runtime dependencies (bundled with the distributed application)
+-------------------------------------------------------------------------------
+
+1) ClosedXML  (MIT License)
+   Copyright (c) 2016 ClosedXML
+   https://github.com/ClosedXML/ClosedXML
+
+2) CommunityToolkit.Mvvm  (MIT License)
+   Copyright (c) .NET Foundation and Contributors
+   https://github.com/CommunityToolkit/dotnet
+
+3) Hardcodet.NotifyIcon.Wpf  (MIT License)
+   Copyright (c) Philipp Sumi
+   https://github.com/hardcodet/wpf-notifyicon
+
+4) Serilog  (Apache License 2.0)
+   Copyright Serilog Contributors
+   https://github.com/serilog/serilog
+
+5) Serilog.Sinks.File  (Apache License 2.0)
+   Copyright Serilog Contributors
+   https://github.com/serilog/serilog-sinks-file
+
+-------------------------------------------------------------------------------
+Test-only dependencies (NOT distributed with the application)
+-------------------------------------------------------------------------------
+
+6) xunit.v3  (Apache License 2.0)
+   Copyright (c) .NET Foundation and Contributors
+   https://github.com/xunit/xunit
+
+===============================================================================
+MIT License
+===============================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+Apache License 2.0
+===============================================================================
+
+The full text of the Apache License 2.0 is available at:
+https://www.apache.org/licenses/LICENSE-2.0
+
+Copyright notices for the Apache-2.0 licensed components above are retained
+by their respective owners. Licensed under the Apache License, Version 2.0
+(the "License"); you may not use these files except in compliance with the
+License. Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
