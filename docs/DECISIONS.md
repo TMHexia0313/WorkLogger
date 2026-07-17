@@ -1896,6 +1896,7 @@ LogsMigrationService の哲学 (Move ではなく Copy・元ファイル保持�
 | 2026-07-15 | ADR-0033 を追加 (v1.2.1 スマホ取り込みドリルダウン化) | Hexia |
 | 2026-07-17 | ADR-0034〜0039 を追加 (v1.3.0)。旧採番の重複 (0016〜0021, 0024 の二重採番) を 0033〜0039 に是正し、インデックス・書式を整理 | Hexia |
 | 2026-07-17 | ADR-0040～0041 を追加 (v1.4.0 バッチC-2)。config/projects を conf/ へ統一し config に SchemaVersion 付与。ADR-0004 (config配置) と ADR-0023 (projects配置将来課題) を Supersede | Hexia |
+| 2026-07-17 | ADR-0034 に src/tests 分離の実施を追記 (v1.4.1)。DefaultItemExcludes 除去 | Hexia |
 
 ---
 
