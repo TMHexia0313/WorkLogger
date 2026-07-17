@@ -17,7 +17,7 @@ namespace WorkLogger.Services;
 /// offset を回して全件取得する。
 /// </para>
 /// </remarks>
-public class RedmineClient : IDisposable
+public class RedmineClient : IRedmineClient
 {
     private readonly HttpClient _httpClient;
     private bool _disposed;

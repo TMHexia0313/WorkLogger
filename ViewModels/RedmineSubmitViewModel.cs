@@ -12,12 +12,13 @@ namespace WorkLogger.ViewModels;
 /// </summary>
 public partial class RedmineSubmitViewModel : ObservableObject
 {
-    private readonly RedmineCredentialStore _credentialStore;
+    private readonly IRedmineCredentialStore _credentialStore;
     private readonly TimeEntryAggregator _aggregator;
     private readonly IStorageService _storage;
+    private readonly IRedmineClientFactory _clientFactory;
     private readonly int _defaultActivityId;
-
     private IReadOnlyList<RedmineActivity> _activityOptions = new List<RedmineActivity>();
+
 
     [ObservableProperty]
     private DateTime _fromDate = DateTime.Today.AddDays(-7);
@@ -41,14 +42,16 @@ public partial class RedmineSubmitViewModel : ObservableObject
     // ─── コンストラクタ ───
 
     public RedmineSubmitViewModel(
-        RedmineCredentialStore credentialStore,
+        IRedmineCredentialStore credentialStore,
         TimeEntryAggregator aggregator,
         IStorageService storage,
+        IRedmineClientFactory clientFactory,
         int defaultActivityId)
     {
         _credentialStore = credentialStore;
         _aggregator = aggregator;
         _storage = storage;
+        _clientFactory = clientFactory;
         _defaultActivityId = defaultActivityId;
     }
 
@@ -71,7 +74,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
             // 作業分類を取得 (未取得なら)
             if (_activityOptions.Count == 0)
             {
-                using var client = new RedmineClient(cred.BaseUrl, cred.ApiKey);
+                using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
                 _activityOptions = await client.GetTimeEntryActivitiesAsync();
             }
 
@@ -133,7 +136,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
         int successCount = 0;
         var errors = new List<string>();
 
-        using var client = new RedmineClient(cred.BaseUrl, cred.ApiKey);
+        using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
 
         foreach (var item in selected)
         {

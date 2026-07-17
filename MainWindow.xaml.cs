@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private SummaryService? _summaryService;
     private CurrentEntryJsonStorage? _currentEntryStorage;
     private IReadOnlyList<ProjectMaster> _projects = Array.Empty<ProjectMaster>();
+    private RedmineClientFactory? _redmineClientFactory;
 
     private MainViewModel? _viewModel;
     private Hardcodet.Wpf.TaskbarNotification.TaskbarIcon? _trayIcon;
@@ -61,6 +62,7 @@ public partial class MainWindow : Window
             _config = await configLoader.LoadAsync();
 
             // 2. サービス初期化
+            _redmineClientFactory = new RedmineClientFactory();
             _storage = new JsonLinesStorage(_config.LogsDirectory);
             _projectRepo = new ProjectRepository(_config.DataDirectory);
             _projects = await _projectRepo.LoadAllAsync();
@@ -334,7 +336,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
         return;
     }
 
-    var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo);
+    var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo, _redmineClientFactory!);
     var window = new RedmineImportWindow(viewModel)
     {
         Owner = this
@@ -380,6 +382,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             redmineStore,
             aggregator,
             _storage,
+            _redmineClientFactory!,
             _config.RedmineDefaultActivityId);
 
         var window = new RedmineSubmitWindow(viewModel)
@@ -495,7 +498,8 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             _config,
             configLoader,
             migrationService,
-            redmineStore);
+            redmineStore,
+            _redmineClientFactory!);
 
         var settingsWindow = new SettingsWindow(settingsViewModel)
         {

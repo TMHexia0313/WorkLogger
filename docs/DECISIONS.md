@@ -57,6 +57,7 @@
 | ADR-0037 | TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認) | ✅ Accepted (現状追認) |
 | ADR-0038 | 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用 | ✅ Accepted (現状追認) |
 | ADR-0039 | 設定/データのバックアップ・インポート機能を追加 | ✅ Accepted |
+| ADR-0040 | RedmineClient をファクトリ経由で抽象化する | ✅ Accepted |
 
 ---
 
@@ -1750,6 +1751,40 @@ PC 入れ替えや設定退避のため、config.json / projects.json / 稼働�
 - config を data/ に移して場所を統一 → 既存動作を壊すリスク。今回スコープ外。保留。
 
 ---
+## ADR-0040: RedmineClient をファクトリ経由で抽象化する
+
+- **Status**: ✅ Accepted
+- **Date**: 2026-07-17
+- **Version**: v1.3.1
+
+### 文脈 (Context)
+RedmineImport / RedmineSubmit / Settings の3VMが RedmineClient を
+`using var client = new RedmineClient(url, key)` で直接 new しており、
+テスト時に差し替えできなかった (v1.3.0 の既知負債)。加えて3VMは
+RedmineCredentialStore (DPAPI具象) にも直接依存し、SettingsViewModel は
+コンストラクタから async void で認証情報を読み込んでいたため、
+new した時点で実 I/O が走りテスト不能だった。
+
+### 決定 (Decision)
+- IRedmineClient を抽出 (RedmineClient が実装)。
+- IRedmineClientFactory.Create(baseUrl, apiKey) 方式を採用。
+  using による都度生成・破棄と、呼び出しごとに異なる認証情報の保持を
+  維持するため、単一 IRedmineClient 注入ではなくファクトリとする。
+- IRedmineCredentialStore を抽出し、3VMはインターフェースに依存。
+- SettingsViewModel の認証読み込みを async void → public async Task 化し、
+  コンストラクタから外して View の Loaded から呼ぶ (副作用排除)。
+
+### 結果 (Consequences)
+- 3VMが手書き fake で単体テスト可能に (Import/Submit/Settings 計11本追加)。
+- Moq 等は不採用のまま (KISS、手書き fake で足りる)。
+- MainWindow は RedmineClientFactory を1個生成して使い回す (ステートレス)。
+- TimeEntryAggregator は具象注入のまま (実インスタンス+fake storageで
+  テスト可能なため抽象化不要、YAGNI)。
+- SettingsWindow の Loaded 競合 (ApiKey反映タイミング) も副次的に解消。
+
+### 代替案 (Alternatives)
+- 単一 IRedmineClient を注入 → using の都度生成モデルと認証保持を壊す。不採用。
+- DI コンテナ導入 → 手動注入で足りる。YAGNI で不採用。
 
 ## 変更履歴
 

@@ -299,6 +299,7 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 ### 6.1 インターフェースによる抽象化
 
 永続化・リポジトリはインターフェース化され、ViewModel/Service はそれに依存する。
+→IRedmineClientFactory 経由で抽象化済み (ADR-0040)
 
 - `IStorageService`: 稼働記録の読み書き（AppendAsync / ReadByBusinessDateAsync / OverwriteByBusinessDateAsync）
 - `IProjectRepository`: プロジェクトマスタの読み書き
@@ -416,7 +417,6 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 | リポジトリ構成 | 本体がリポジトリ直下（テストを DefaultItemExcludes で除外）。src/tests 分離は先送り | 0034 |
 | オフセット | BusinessDayCalculator が壁時計時刻で判定（JST 前提の暗黙契約） | 0036 |
 | 保存場所の非対称 | config は exe 直下、projects は data/ 配下。config に Version フィールドなし | 0039 |
-| RedmineClient | 具象を直接 new している箇所があり、テスト時に抽象化しづらい | （将来 IRedmineClientFactory 検討） |
 
 ---
 
@@ -426,3 +426,4 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 |---|---|---|
 | 2026-07-03 | v0.1 | 初版スケルトン作成 |
 | 2026-07-17 | v1.3.0 | 全 Phase + v1.3.0 完成時点の実態を反映して全面改訂 |
+| 2026-07-17 | v1.3.1 | 負債精算(バッチB): RedmineClient を IRedmineClientFactory で抽象化、3VMをテスト可能化 (ADR-0040) |

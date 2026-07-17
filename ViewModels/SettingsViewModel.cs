@@ -25,7 +25,8 @@ public partial class SettingsViewModel : ObservableObject
     private readonly AppConfigLoader _configLoader;
     private readonly LogsMigrationService _migrationService;
     private readonly AppConfig _originalConfig;
-    private readonly RedmineCredentialStore _redmineStore;
+    private readonly IRedmineCredentialStore _redmineStore;
+    private readonly IRedmineClientFactory _clientFactory;
 
     // ─── 設定項目 (Binding) ───
 
@@ -109,38 +110,35 @@ public partial class SettingsViewModel : ObservableObject
     // ─── コンストラクタ ───
 
     public SettingsViewModel(
-        AppConfig currentConfig,
-        AppConfigLoader configLoader,
-        LogsMigrationService migrationService,
-        RedmineCredentialStore redmineStore)
+    AppConfig currentConfig,
+    AppConfigLoader configLoader,
+    LogsMigrationService migrationService,
+    IRedmineCredentialStore redmineStore, 
+    IRedmineClientFactory clientFactory)
     {
         _originalConfig = currentConfig;
         _configLoader = configLoader;
         _migrationService = migrationService;
         _redmineStore = redmineStore;
 
-        // 現在の設定値を ViewModel に読み込み (予測 1 の B: 起動時に config を渡す)
         _logsDirectory = currentConfig.LogsDirectory;
         _businessDayCutoffHour = currentConfig.BusinessDayCutoffHour;
         _warnOnBusinessDayCrossover = currentConfig.WarnOnBusinessDayCrossover;
         _recentEntriesDisplayCount = currentConfig.RecentEntriesDisplayCount;
-
         _hotKeyStartTask = currentConfig.HotKeyStartTask;
         _hotKeyStartTaskEnabled = currentConfig.HotKeyStartTaskEnabled;
         _hotKeyEndTask = currentConfig.HotKeyEndTask;
         _hotKeyEndTaskEnabled = currentConfig.HotKeyEndTaskEnabled;
         _hotKeyShowWindow = currentConfig.HotKeyShowWindow;
         _hotKeyShowWindowEnabled = currentConfig.HotKeyShowWindowEnabled;
-
         _idleReminderEnabled = currentConfig.IdleReminderEnabled;
         _idleReminderMinutes = currentConfig.IdleReminderMinutes;
         _idleReminderMaxCount = currentConfig.IdleReminderMaxCount;
-        _redmineStore = redmineStore;
-
-        LoadRedmineCredential();
+        // ※ LoadRedmineCredential() はコンストラクタから呼ばない (副作用排除、テスタビリティ)
+        _clientFactory = clientFactory;
     }
 
-    private async void LoadRedmineCredential()
+    public async Task LoadRedmineCredentialAsync()
     {
         var cred = await _redmineStore.LoadAsync();
         if (cred is not null)
@@ -299,7 +297,7 @@ public partial class SettingsViewModel : ObservableObject
 
         try
         {
-            using var client = new RedmineClient(RedmineBaseUrl, RedmineApiKey);
+            using var client = _clientFactory.Create(RedmineBaseUrl, RedmineApiKey);
             var (success, message) = await client.TestConnectionAsync();
             RedmineTestResult = message;
         }

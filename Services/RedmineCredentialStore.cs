@@ -19,7 +19,7 @@ namespace WorkLogger.Services;
 /// URL も含めて JSON にして丸ごと暗号化。
 /// </para>
 /// </remarks>
-public class RedmineCredentialStore
+public class RedmineCredentialStore : IRedmineCredentialStore
 {
     private readonly string _filePath;
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("WorkLogger.Redmine.v1");

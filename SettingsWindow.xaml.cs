@@ -27,8 +27,13 @@ public partial class SettingsWindow : Window
         viewModel.RequestShowInfo += HandleRequestShowInfo;
         viewModel.RequestShowError += HandleRequestShowError;
 
-        Loaded += (s, e) =>
+        Loaded += async (s, e) =>
         {
+            // 保存済み Redmine 接続情報を読み込む (ADR-0040: コンストラクタから移設)
+            await ViewModel.LoadRedmineCredentialAsync();
+
+            // 読み込み後、API キーを PasswordBox に反映
+            // (PasswordBox は Binding 非対応のためコードビハインドで橋渡し)
             if (!string.IsNullOrEmpty(ViewModel.RedmineApiKey))
             {
                 redmineApiKeyBox.Password = ViewModel.RedmineApiKey;

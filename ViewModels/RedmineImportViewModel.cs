@@ -15,8 +15,9 @@ namespace WorkLogger.ViewModels;
 /// </remarks>
 public partial class RedmineImportViewModel : ObservableObject
 {
-    private readonly RedmineCredentialStore _credentialStore;
+    private readonly IRedmineCredentialStore _credentialStore;
     private readonly IProjectRepository _projectRepo;
+    private readonly IRedmineClientFactory _clientFactory;
 
     /// <summary>全プロジェクト (取得結果)。</summary>
     public ObservableCollection<RedmineProjectItemViewModel> AllProjects { get; } = new();
@@ -41,11 +42,13 @@ public partial class RedmineImportViewModel : ObservableObject
     // ─── コンストラクタ ───
 
     public RedmineImportViewModel(
-        RedmineCredentialStore credentialStore,
-        IProjectRepository projectRepo)
+        IRedmineCredentialStore credentialStore,
+        IProjectRepository projectRepo,
+        IRedmineClientFactory clientFactory)
     {
         _credentialStore = credentialStore;
         _projectRepo = projectRepo;
+        _clientFactory = clientFactory;
     }
 
     // ─── 検索フィルタ ───
@@ -90,7 +93,7 @@ public partial class RedmineImportViewModel : ObservableObject
 
         try
         {
-            using var client = new RedmineClient(cred.BaseUrl, cred.ApiKey);
+            using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
             var projects = await client.GetAllProjectsAsync();
 
             AllProjects.Clear();
@@ -135,7 +138,7 @@ public partial class RedmineImportViewModel : ObservableObject
             var existing = (await _projectRepo.LoadAllAsync()).ToList();
             var merged = new List<ProjectMaster>(existing);
 
-            using var client = new RedmineClient(cred.BaseUrl, cred.ApiKey);
+            using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
 
             int totalTickets = 0;
 
