@@ -74,7 +74,7 @@ public class TimeEntryAggregator
                 return new TimeEntrySubmission(
                     IssueId: g.Key.RedmineIssueId!,
                     SpentOn: g.Key.BusinessDate,
-                    Hours: Math.Round(g.Sum(e => e.Duration?.TotalHours ?? 0), 2),
+                    Hours: Math.Round(g.Sum(e => e.Duration?.TotalHours ?? 0), 2, MidpointRounding.AwayFromZero),
                     Comments: string.Join("; ",
                         g.Select(e => e.Description)
                          .Where(d => !string.IsNullOrWhiteSpace(d))),

@@ -153,15 +153,25 @@ public class ImportParserTests
     // ── 現状仕様の記録（=直すか別途ADRで判断する挙動）──────────
 
     [Fact]
-    public void 現状仕様_開始が終了より後でもレコードとして通る_検証は未実装()
+    public void Parse_開始が終了より後の行はスキップされる()
     {
-        // 🔴 ImportParser は時系列の妥当性を検証しない。
-        //    start > end のガードを入れるか(どこの責務か)は v1.3.0 で判断。
-        var result = _sut.Parse("逆転,2026/07/17 10:00:00 JST,2026/07/17 09:00:00 JST");
-
-        Assert.Single(result.Records);
-        Assert.True(result.Records[0].StartTime > result.Records[0].EndTime);
+        // ADR-0035: 時系列の逆転 (start > end) は不正な入力としてスキップする。
+        var line = "逆転,2026/07/17 10:00:00 JST,2026/07/17 09:00:00 JST";
+        var result = _sut.Parse(line);
+        Assert.Empty(result.Records);
+        Assert.Single(result.SkippedLines);
+        Assert.Equal(line, result.SkippedLines[0]);
     }
+
+    [Fact]
+    public void Parse_開始と終了が同一の行は通す()
+    {
+        // start == end は 0 分作業であり逆転ではない。通す (後段の 0 時間ドロップに委ねる)。
+        var result = _sut.Parse("同時刻,2026/07/17 09:00:00 JST,2026/07/17 09:00:00 JST");
+        Assert.Single(result.Records);
+        Assert.Empty(result.SkippedLines);
+    }
+
 
     [Fact]
     public void 現状仕様_作業内容にカンマを含むとスキップされる()

@@ -1580,7 +1580,7 @@ TestExplorer からテストが実行できない既知問題がある。
 ---
 ## ADR-0035: 時刻の逆転 (start > end) を検証しない (現状仕様の追認)
 
-- **Status**: ✅ Accepted (現状追認)
+- **Status**: 🔄 Superseded by v1.3.1 (検証を実装)
 - **Date**: 2026-07-17
 - **Version**: v1.3.0
 
@@ -1604,6 +1604,17 @@ ImportParser は開始・終了時刻がパースできれば時系列の妥当�
 ### 代替案 (Alternatives)
 - ImportParser で弾く → 取り込み時点で気づけるが、Parser の責務が肥大。保留。
 - Aggregator で弾く → 集計直前で防げるが、原因データが残り続ける。保留。
+
+### 更新 (v1.3.1 / 2026-07-17): 検証を実装
+現状追認を撤回し、start > end を2層で弾く。
+- **ImportParser (境界防御)**: 逆転行は不正入力としてスキップ (SkippedLines へ)。
+- **WorkEntry 生成時 (不変条件)**: EndTime < StartTime なら ArgumentException。
+- **TimeEntryAggregator**: 検証しない (上流で潰すため到達不能)。
+- **限界**: record の with 式 (コピーコンストラクタ) は生成時初期化子をバイパスする。
+  new 経路 / ImportParser / 履歴編集VM の三重で防ぐ設計とする。
+- **帰結**: 旧「現状仕様_負Durationが混じると...」テストは到達不能となり削除し、
+  検証責務を WorkEntryTests へ移管。「現状仕様_開始が終了より後でも通る」テストは
+  「Parse_開始が終了より後の行はスキップされる」に置換。
 
 ---
 ## ADR-0036: BusinessDayCalculator は壁時計時刻で判定する (オフセット暗黙契約の追認)
@@ -1635,7 +1646,7 @@ DateTimeOffset のオフセットを考慮しない。このため同一の瞬�
 ---
 ## ADR-0037: TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認)
 
-- **Status**: ✅ Accepted (現状追認)
+- **Status**: ✅ Accepted (v1.3.1 で確定仕様に格上げ)
 - **Date**: 2026-07-17
 - **Version**: v1.3.0
 
@@ -1658,10 +1669,19 @@ RedmineIssueId あり / 未同期 の4つで、IsBackground (並行作業フラ�
 - 今すぐ IsBackground を除外条件に追加 → 運用が未確定なため時期尚早。保留。
 - 背景タスクを別 ActivityId で送る → 運用設計が必要。将来検討。
 
+### 更新 (v1.3.1 / 2026-07-17): 確定仕様に格上げ
+運用判断の結果、「除外しない」を確定仕様とする (現状追認からの格上げ)。
+- **根拠**: 二重計上が不要なケースは、ユーザが履歴編集で該当エントリを
+  削除できるため、集計側で一律除外する必要はない (運用でカバー)。
+- **帰結**: 負債ではなく意図した設計判断。テストを
+  「現状仕様_IsBackgroundの背景タスクも合算対象になる」から
+  「仕様_IsBackgroundの背景タスクも合算対象になる_除外しない」へ改名。
+- 実装 (Where 条件) は変更なし。
+
 ---
 ## ADR-0038: 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用
 
-- **Status**: ✅ Accepted (現状追認)
+- **Status**: 🔄 Superseded by v1.3.1 (AwayFromZero に変更)
 - **Date**: 2026-07-17
 - **Version**: v1.3.0
 
@@ -1683,6 +1703,15 @@ midpoint (例: 0.125h) が偶数側 (0.12) に丸まり、直感的な四捨五�
 ### 代替案 (Alternatives)
 - AwayFromZero (一般的な四捨五入) を採用 → より直感的だが、現状で
   実害がなく変更理由が弱い。必要時に切替。保留。
+
+### 更新 (v1.3.1 / 2026-07-17): AwayFromZero に変更
+銀行丸めを撤回し、四捨五入 (MidpointRounding.AwayFromZero) を採用。
+- **根拠**: 工数記帳では 0.125h→0.13 の直感が自然。ToEven は
+  「なぜ 0.5 が切り捨てられるのか」という混乱を生む。
+- **実装**: TimeEntryAggregator の Hours 計算に第3引数
+  MidpointRounding.AwayFromZero を指定。
+- **帰結**: テストを「現状仕様_Roundは銀行丸め_偶数側に丸む」から
+  「Hours_中間値は四捨五入される_AwayFromZero」へ置換 (0.125h→0.13)。
 
 ---
 ## ADR-0039: 設定/データのバックアップ・インポート機能を追加

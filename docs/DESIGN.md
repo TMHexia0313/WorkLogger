@@ -414,10 +414,7 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 | 項目 | 内容 | ADR |
 |---|---|---|
 | リポジトリ構成 | 本体がリポジトリ直下（テストを DefaultItemExcludes で除外）。src/tests 分離は先送り | 0034 |
-| 時刻逆転 | ImportParser / TimeEntryAggregator が start > end を検証しない | 0035 |
 | オフセット | BusinessDayCalculator が壁時計時刻で判定（JST 前提の暗黙契約） | 0036 |
-| 二重計上 | TimeEntryAggregator が IsBackground を集計除外しない | 0037 |
-| 丸め | 集計時間が銀行丸め（ToEven） | 0038 |
 | 保存場所の非対称 | config は exe 直下、projects は data/ 配下。config に Version フィールドなし | 0039 |
 | RedmineClient | 具象を直接 new している箇所があり、テスト時に抽象化しづらい | （将来 IRedmineClientFactory 検討） |
 

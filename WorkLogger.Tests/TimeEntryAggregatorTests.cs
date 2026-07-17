@@ -300,47 +300,50 @@ public class TimeEntryAggregatorTests
     }
 
     [Fact]
-    public async Task 現状仕様_Roundは銀行丸め_偶数側に丸む()
+    public async Task Hours_中間値は四捨五入される_AwayFromZero()
     {
-        // 🔴 Math.Round 既定は MidpointRounding.ToEven。
-        //    7.5分 = 0.125h の midpoint は 0.12 になる(0.13 ではない)。
+        // ADR-0038: Math.Round を MidpointRounding.AwayFromZero に変更。
+        //   7.5 分 = 0.125h の midpoint は 0.13 に丸める (銀行丸めの 0.12 ではない)。
         var sut = BuildSut(new[] { Work(durationHours: 0.125) });
         var s = Assert.Single(await Run(sut));
-        Assert.Equal(0.12, s.Hours); // 直感の四捨五入(0.13)とは異なる
+        Assert.Equal(0.13, s.Hours);
     }
 
     [Fact]
-    public async Task 現状仕様_IsBackgroundの背景タスクも合算対象になる()
+    public async Task 仕様_IsBackgroundの背景タスクも合算対象になる_除外しない()
     {
-        // 🔴 IsBackground を除外していない。並行作業が二重計上され得る。
+        // ADR-0037 (確定仕様): IsBackground は集計から除外しない。
+        //   二重計上が不要なら、ユーザが履歴編集で該当エントリを削除する運用とする。
         var sut = BuildSut(new[]
         {
             Work(redmineIssueId: "100", durationHours: 1.0, isBackground: false),
             Work(redmineIssueId: "100", durationHours: 1.0, isBackground: true),
         });
-
         var s = Assert.Single(await Run(sut));
-        Assert.Equal(2.0, s.Hours); // 背景ぶんも足されている
+        Assert.Equal(2.0, s.Hours); // 背景ぶんも足される (意図した仕様)
     }
 
-    [Fact]
-    public async Task 現状仕様_負Durationが混じると合計が減り0以下ならドロップされる()
-    {
-        // 🔴 start > end のエントリを弾かない。負の Duration がそのまま合算に混じる。
-        var start = new DateTimeOffset(D.Year, D.Month, D.Day, 10, 0, 0, Jst);
-        var reversed = new WorkEntry(
-            Id: Guid.NewGuid(), Type: EntryType.Work, BusinessDate: D,
-            StartTime: start, EndTime: start.AddHours(-1), // 終了が開始より前
-            Description: "逆転", ProjectId: "proj-a", ActivityCategory: "開発",
-            RedmineIssueId: "100", SyncedToRedmine: false, IsBackground: false, Notes: null);
+    // [削除] 現状仕様_負Durationが混じると... 
+    //   ADR-0035 で WorkEntry 生成時に start>end を拒否するため到達不能。
+    //   検証責務は WorkEntryTests へ移管。
+    //[Fact]
+    //public async Task 現状仕様_負Durationが混じると合計が減り0以下ならドロップされる()
+    //{
+    //    // 🔴 start > end のエントリを弾かない。負の Duration がそのまま合算に混じる。
+    //    var start = new DateTimeOffset(D.Year, D.Month, D.Day, 10, 0, 0, Jst);
+    //    var reversed = new WorkEntry(
+    //        Id: Guid.NewGuid(), Type: EntryType.Work, BusinessDate: D,
+    //        StartTime: start, EndTime: start.AddHours(-1), // 終了が開始より前
+    //        Description: "逆転", ProjectId: "proj-a", ActivityCategory: "開発",
+    //        RedmineIssueId: "100", SyncedToRedmine: false, IsBackground: false, Notes: null);
 
-        var sut = BuildSut(new[]
-        {
-            Work(redmineIssueId: "100", durationHours: 1.0), // +1.0
-            reversed,                                        // -1.0
-        });
+    //    var sut = BuildSut(new[]
+    //    {
+    //        Work(redmineIssueId: "100", durationHours: 1.0), // +1.0
+    //        reversed,                                        // -1.0
+    //    });
 
-        // 合計 0.0 → Where(Hours > 0) でグループごと消える
-        Assert.Empty(await Run(sut));
-    }
+    //    // 合計 0.0 → Where(Hours > 0) でグループごと消える
+    //    Assert.Empty(await Run(sut));
+    //}
 }

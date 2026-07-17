@@ -75,6 +75,14 @@ public class ImportParser
                 continue;
             }
 
+            // ADR-0035: 時系列の妥当性チェック。開始が終了より後の行はスキップ。
+            //           (start == end は 0 分作業として許容し、後段のドロップに委ねる)
+            if (start > end)
+            {
+                skipped.Add(trimmed);
+                continue;
+            }
+
             records.Add(new ParsedRecord(description, start, end));
         }
 

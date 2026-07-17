@@ -32,21 +32,31 @@ public record WorkEntry(
     string? Notes
 )
 {
+    // ADR-0035: 生成時の不変条件。EndTime があるなら StartTime 以降でなければならない。
+    //   primary constructor の StartTime パラメータを参照して EndTime を初期化する。
+    //   ※ with 式 (コピーコンストラクタ) 経由の変更はこの初期化子を通らない。
+    //     new 経路 / ImportParser / 履歴編集VM の三重で逆転を防ぐ設計 (ADR-0035)。
+    public DateTimeOffset? EndTime { get; init; } = ValidateEndTime(StartTime, EndTime);
+
+    private static DateTimeOffset? ValidateEndTime(DateTimeOffset start, DateTimeOffset? end)
+    {
+        if (end is { } e && e < start)
+        {
+            throw new ArgumentException(
+                $"EndTime ({e:o}) は StartTime ({start:o}) より前にできません。", nameof(EndTime));
+        }
+        return end;
+    }
+
     /// <summary>
     /// 経過時間（<see cref="EndTime"/> が null の場合は null）。
     /// </summary>
-    /// <remarks>
-    /// 計算プロパティ。永続化対象外（<see cref="StartTime"/> と <see cref="EndTime"/> から都度算出）。
-    /// </remarks>
     [JsonIgnore]
     public TimeSpan? Duration => EndTime - StartTime;
 
     /// <summary>
     /// エントリが進行中（未終了）かどうか。
     /// </summary>
-    /// <remarks>
-    /// 計算プロパティ。永続化対象外（<see cref="EndTime"/> から都度算出）。
-    /// </remarks>
     [JsonIgnore]
     public bool IsInProgress => EndTime is null;
 }
