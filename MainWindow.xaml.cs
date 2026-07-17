@@ -512,6 +512,29 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
                 "[MainWindow] 設定が保存されました (一部は次回起動時に反映)");
         }
     }
+    private void ShowBackupMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_config is null)
+        {
+            MessageBox.Show("設定が読み込まれていません。", "WorkLogger",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // config.json は exe 直下 (ADR-0004)、projects.json / logs は DataDirectory 基準
+        var exeDir = AppContext.BaseDirectory;
+        var dataDir = System.IO.Path.IsPathRooted(_config.DataDirectory)
+            ? _config.DataDirectory
+            : System.IO.Path.Combine(exeDir, _config.DataDirectory);
+
+        var appVersion = System.Reflection.Assembly.GetExecutingAssembly()
+            .GetName().Version?.ToString() ?? "unknown";
+
+        var viewModel = new ViewModels.BackupViewModel(
+            new Services.BackupService(exeDir, dataDir), appVersion);
+        var window = new BackupWindow(viewModel) { Owner = this };
+        window.ShowDialog();
+    }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
     {

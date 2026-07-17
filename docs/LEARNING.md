@@ -4177,3 +4177,22 @@ ContextMenu 経由で MessageBox を出すと一瞬で消える:
 - 【ビルドの罠】トレイ常駐(NotifyIcon)のため、手動起動したexeがビルド時にロック。
   MSB3027発生時は Get-Process WorkLogger | Stop-Process してから再ビルド。
 - ZScaler 環境でも NuGet.org からの Serilog 取得は通った。
+
+---
+## v1.3.0 – 設定バックアップ/インポート (2026-07-17)
+
+### やったこと
+- ZIP バックアップ (manifest付) のエクスポート/インポート。スコープ選択式。
+- 単体JSON (config/projects) インポートも対応。上書き前に .bak 退避。
+- 判断ロジックを純粋関数 BackupPlanner に集約し単体テスト追加 (計97本)。
+- MainWindow メニューに「バックアップ/インポート」追加、BackupWindow 新設。
+
+### 開発ルール (v1.3.0 で確立)
+- 新規の Service / ロジックは、判断部分を純粋関数に切り出して実装と同じ
+  コミットで単体テストを付ける。I/O・UI 層はテストせず手動確認とする
+  (ADR-0017 の方針を踏襲)。
+
+### 学び
+- I/O とロジックを分離すると、ロジックだけテストで守れて I/O は薄く保てる。
+  BackupPlanner(テスト) / BackupService(I/O) の分離がその実践例。
+- WPF の新規 Window は csproj が **/*.xaml を自動 Page 化するため明示不要だった。

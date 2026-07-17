@@ -69,6 +69,13 @@
                            FontSize="14" Foreground="Gray" />
                     </MenuItem.Icon>
                 </MenuItem>
+                <MenuItem Header="バックアップ / インポート(_B)" Click="ShowBackupMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE8F7;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="14" Foreground="DarkSlateBlue" />
+                    </MenuItem.Icon>
+                </MenuItem>
+
                 <Separator />
                 <MenuItem Header="終了(_X)" Click="ExitMenuItem_Click">
                     <MenuItem.Icon>

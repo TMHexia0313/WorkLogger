@@ -1694,3 +1694,39 @@ midpoint (例: 0.125h) が偶数側 (0.12) に丸まり、直感的な四捨五�
 - AwayFromZero (一般的な四捨五入) を採用 → より直感的だが、現状で
   実害がなく変更理由が弱い。必要時に切替。保留。
 
+---
+---
+## ADR-0024: 設定/データのバックアップ・インポート機能を追加
+
+- Status: ✅ Accepted
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+PC 入れ替えや設定退避のため、config.json / projects.json / 稼働記録を
+バックアップ・移行する手段が必要。config.json は exe 直下、projects.json と
+稼働記録は DataDirectory 配下と保存場所が非対称。config.json には Version
+フィールドが無い (projects.json は ProjectsFileWrapper.Version=1 を持つ)。
+
+### 決定 (Decision)
+- バックアップ形式は単一 ZIP。manifest.json (formatVersion/createdAt/
+  appVersion/scope) を同梱し、インポート時に互換検証する。
+- エクスポート対象はスコープ選択式 (設定 / プロジェクト / 稼働記録)。
+- インポートは ZIP と単体 JSON (config.json / projects.json) の両対応。
+  単体はファイル名で種別判定する。
+- インポートは全上書き。上書き前にタイムスタンプ付き .bak を必ず作成する。
+- 判断ロジック (エントリ構築 / 分類 / 互換判定 / .bak 命名) は純粋関数
+  BackupPlanner に集約し単体テスト対象とする。実 I/O・ZIP は BackupService。
+- 個別ファイルの Version 非対称 (config に Version 無し) は今回対応せず、
+  バックアップ全体の manifest.formatVersion で互換管理する。
+
+### 結果 (Consequences)
+- 設定/データを1ファイルで持ち運べ、PC 移行が容易に。
+- 上書き前に必ず .bak が残るため誤インポートから復帰可能。
+- BackupPlanner のテストで判断ロジックが保護される (計97本)。
+- config.json の Version 欠如は将来課題として残る (data/ 集約含め要検討)。
+
+### 代替案 (Alternatives)
+- フォルダにファイルを個別コピー → 持ち運びに不便。ZIP を採用。却下。
+- インポート時マージ → プロジェクトマスタのマージが複雑。全上書き+.bak を採用。却下。
+- config を data/ に移して場所を統一 → 既存動作を壊すリスク。今回スコープ外。保留。
