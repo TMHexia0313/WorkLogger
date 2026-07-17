@@ -18,36 +18,52 @@
 
 | # | タイトル | Status |
 |---|---|---|
-| [ADR-0001](#adr-0001-フレームワークに-net-10--wpf-を採に .NET 10 + WPF を採用 | | ✅ Accepted |
-| [ADR-0002](#adr-0002-c-のモダン機能-record--file-scoped-namespace--nullable-のモダン機能を全面採用 || ✅ Accepted |
-| #adr-0003-データ永続化フォーマットに-json-lines-を採用 | データ永続化フォーマットに JSON Lines を採用 | ✅ Accepted |
-| [ADR-0004](#adr-0004-データ保存先を-exe-同梱の-figjson-で変更可能にする | データ保存先を exe 同梱の ./data とする | ✅ Accepted |
-| [ADR-0005](#adr-0005-json-シリアライザに-systを採用 | JSON シリアライザに System.Text.Json を採用 | ✅ Accepted |
-| [ADR-0006](#型に-datetimeoffset-を採用 | 時刻型に DateTimeOffset を採用 | ✅ Accepted(実装時発見あり: 2026-07-06) |
-| [ADR-0007](#adr-0007-業務日概念を導入し-businessdate-フィールドとして持入 || ✅ Accepted |
-| [ADR-0008](#adr-0008-業務日切り替essdaycutoffhour-として設定可能にする | 業務日切り替わり時刻を設定可能にする | ✅ Accepted |
-| [ADR-0009](#adr-0009-businessstartend-をペア管理-1 BusinessStart/End をペア管理する || ✅ Accepted |
-| #adr-0010-単一タスクモデルを採用しつつ-isbackground-フィールドを準備する | 単一タスクモデル + IsBackground 準備 | ✅ Accepted |
-| [ADR-0011](#adr-0011-一時停止機能は実装する | 一時停止機能は実装しない | ✅ Accepted |
-| [ADR-0012](#adr-0012n-はアトミック書き込みとする | current.json はアトミック書き込みとする | ✅ Accepted |
-| #adr-0013-稼働ログは月次ファイルに分割する | 稼働ログは月次ファイルに分割する | ✅ Accepted |
-| [ADR-0014](#adr-0014-2-重起動禁止を-mutex2重起動禁止を Mutex 方式で実装する || ✅ Accepted |
-| [ADR-0015](#adr-0015-初期実装はコードビハインドで進め-後段で | 初期実装はコードビハインドで進める | ✅ Accepted |
-| [ADR-0016](#adr-0016-phase-1-は手動編集の-json-とする | プロジェクトマスタは手動編集 JSON | ✅ Accepted |
-| [ADR-0017](#adr-0017-起動時リカバリは-4-選択肢の| 起動時リカバリは 4 選択肢方式 | ✅ Accepted |
-| #adr-0018-業務再開時に同日判定ダイアログを表示する | 業務再開時に同日判定ダイアログを表示 | ✅ Accepted |
-| [ADR-0019](#adr-0019-enum-は文語エスケープを行わない | Enum 文字列シリアライズ + 日本語非エスケープ | ✅ Accepted |
-| [ADR-0020](#adr-0020-jsonlcsv-変換ツールは発する | JSONL→CSV 変換ツールは別プロジェクト | ✅ Accepted |
-| [ADR-0021](#adr-0021-Recording 状態での業務終了イベント発生時の挙動 | Recording 状態での業務終了イベント発生時の挙動 | ✅ Accepted |
-| [ADR-0022](#adr-0022-Recording 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | ✅ Accepted |
-| [ADR-0023](#adr-0023-Recording ファイルの 3 分類 (設定/データ/状態) | ファイルの 3 分類 (設定/データ/状態) | ✅ Accepted |
+| ADR-0001 | フレームワークに .NET 10 + WPF を採用 | Accepted |
+| ADR-0002 | C# のモダン機能 (record / file-scoped namespace / nullable) を全面採用 | Accepted |
+| ADR-0003 | データ永続化フォーマットに JSON Lines を採用 | Accepted |
+| ADR-0004 | データ保存先を exe 同梱の `./data` とし、config.json で変更可能にする | Accepted |
+| ADR-0005 | JSON シリアライザに System.Text.Json を採用 | Accepted |
+| ADR-0006 | 時刻型に DateTimeOffset を採用 | Accepted |
+| ADR-0007 | 業務日概念を導入し BusinessDate フィールドとして持つ | Accepted |
+| ADR-0008 | 業務日切り替わり時刻を businessDayCutoffHour として設定可能にする | Accepted |
+| ADR-0009 | BusinessStart/End をペア管理 (1 エントリ) とする | Accepted |
+| ADR-0010 | 単一タスクモデルを採用しつつ IsBackground フィールドを準備する | Accepted |
+| ADR-0011 | 一時停止機能は実装せず、割り込み記録方式とする | Accepted |
+| ADR-0012 | current.json はアトミック書き込みとする | Accepted |
+| ADR-0013 | 稼働ログは月次ファイルに分割する | Accepted |
+| ADR-0014 | 2 重起動禁止を Mutex 方式で実装する | Accepted |
+| ADR-0015 | 初期実装はコードビハインドで進め、後段で MVVM に移行する | Accepted |
+| ADR-0016 | Phase 1 ではプロジェクトマスタは手動編集の JSON とする | Accepted |
+| ADR-0017 | 起動時リカバリは 4 選択肢のダイアログ方式とする | Accepted |
+| ADR-0018 | 業務再開時に同日判定ダイアログを表示する | Accepted |
+| ADR-0019 | Enum は文字列シリアライズし、日本語エスケープを行わない | Accepted |
+| ADR-0020 | JSONL→CSV 変換ツールは別プロジェクトとして開発する | Accepted |
+| ADR-0021 | Recording 状態での業務終了イベント発生時の挙動 | Accepted |
+| ADR-0022 | 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行 | Accepted |
+| ADR-0023 | ファイルの 3 分類と LogsDirectory 分離 (Phase 3-A) | ✅ Accepted |
+| ADR-0024 | プロジェクトの論理削除と UI 設計 (Phase 3-B) | ✅ Accepted |
+| ADR-0025 | 履歴編集と JSONL 書き換え (Phase 3-C) | ✅ Accepted |
+| ADR-0026 | グローバルホットキーと設定 UI (Phase 4) | ✅ Accepted |
+| ADR-0027 | アイドルリマインダー (記録し忘れ防止、Phase 5) | ✅ Accepted |
+| ADR-0028 | 配布形態と設定ファイルの保護 (2026-07-10) | ✅ Accepted |
+| ADR-0029 | Redmine プロジェクト取得 (Phase 6-D) | ✅ Accepted |
+| ADR-0030 | Activity 構造化 (作業分類＝チケット、Phase 6.5) | ✅ Accepted |
+| ADR-0031 | time_entries 書き込み (Phase 7、最終ゴール) | ✅ Accepted |
+| ADR-0032 | スマホ記録の取り込み (Phase 8、実験) — 設計 | ✅ Accepted |
+| ADR-0033 | スマホ取り込み画面の作業分類をドリルダウン化 (方針C) | ✅ Accepted |
+| ADR-0034 | xUnit v3 テストプロジェクト導入、本体はリポジトリ直下のまま暫定運用 | ✅ Accepted |
+| ADR-0035 | 時刻の逆転 (start > end) を検証しない (現状仕様の追認) | ✅ Accepted (現状追認) |
+| ADR-0036 | BusinessDayCalculator は壁時計時刻で判定する (オフセット暗黙契約の追認) | ✅ Accepted (現状追認) |
+| ADR-0037 | TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認) | ✅ Accepted (現状追認) |
+| ADR-0038 | 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用 | ✅ Accepted (現状追認) |
+| ADR-0039 | 設定/データのバックアップ・インポート機能を追加 | ✅ Accepted |
 
 ---
 
 ## ADR-0001: フレームワークに .NET 10 + WPF を採用
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 Hexia の稼働記録ツールを実装するにあたり、以下の要件がある。
@@ -88,8 +104,8 @@ Hexia の稼働記録ツールを実装するにあたり、以下の要件が�
 
 ## ADR-0002: C# のモダン機能 (record / file-scoped namespace / nullable) を全面採用
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 C# は年次バージョンアップでモダン機能が頻繁に追加されている。
@@ -126,9 +142,9 @@ Phase 1 のデータモデルは不変オブジェクト中心で、null 安全�
 
 ## ADR-0003: データ永続化フォーマットに JSON Lines を採用
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0013, ADR-0020
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0013, ADR-0020
 
 ### Context
 稼働記録は 1 日数エントリ〜数十エントリが発生し、月次で数百エントリ規模となる。
@@ -175,8 +191,8 @@ Phase 1 のデータモデルは不変オブジェクト中心で、null 安全�
 
 ## ADR-0004: データ保存先を exe 同梱の `./data` とし、config.json で変更可能にする
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 Hexia の要望として以下があった:
@@ -230,9 +246,9 @@ Hexia の要望として以下があった:
 
 ## ADR-0005: JSON シリアライザに System.Text.Json を採用
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0019
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0019
 
 ### Context
 .NET には JSON シリアライザとして 2 大選択肢がある:
@@ -268,8 +284,8 @@ Hexia の要望として以下があった:
 
 ## ADR-0006: 時刻型に DateTimeOffset を採用
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 時刻を保存する型として C# には以下の選択肢がある:
@@ -346,9 +362,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0007: 業務日概念を導入し BusinessDate フィールドとして持つ
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0008, ADR-0009
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0008, ADR-0009
 
 ### Context
 以下のようなケースを自然に扱いたい:
@@ -386,9 +402,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0008: 業務日切り替わり時刻を businessDayCutoffHour として設定可能にする
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0007
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0007
 
 ### Context
 「業務日」の切り替わりをどう定義するか。単純に 00:00 を境にすると、
@@ -427,9 +443,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0009: BusinessStart/End をペア管理 (1 エントリ) とする
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0007
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0007
 
 ### Context
 業務開始と業務終了を、どうデータモデルで表現するか。
@@ -464,9 +480,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0010: 単一タスクモデルを採用しつつ IsBackground フィールドを準備する
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0011
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0011
 
 ### Context
 「会議中に裏で作業」のような同時並行タスクをどう扱うか。3 案を検討した:
@@ -504,9 +520,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0011: 一時停止機能は実装せず、割り込み記録方式とする
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0010
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0010
 
 ### Context
 作業中に突発の会議が入った場合、どう記録するか。
@@ -544,8 +560,8 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0012: current.json はアトミック書き込みとする
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 `current.json` は記録中エントリを保持するファイルで、アプリのクラッシュ時
@@ -583,9 +599,9 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0013: 稼働ログは月次ファイルに分割する
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0003
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0003
 
 ### Context
 稼働ログを 1 ファイルにまとめると、長期利用でファイルサイズが肥大化する。
@@ -621,8 +637,8 @@ Phase 1 実装中に以下を発見した。設計時の想定を修正する。
 
 ## ADR-0014: 2 重起動禁止を Mutex 方式で実装する
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 アプリを 2 重起動されると、以下の問題が発生する:
@@ -666,8 +682,8 @@ if (!isFirst)
 
 ## ADR-0015: 初期実装はコードビハインドで進め、後段で MVVM に移行する
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 WPF の実装スタイルは大きく 2 択:
@@ -709,8 +725,8 @@ MVVM へリファクタリングする。**
 
 ## ADR-0016: Phase 1 ではプロジェクトマスタは手動編集の JSON とする
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 プロジェクト・作業分類マスタをどう管理するか。GUI で編集できると理想的
@@ -746,8 +762,8 @@ MVVM へリファクタリングする。**
 
 ## ADR-0017: 起動時リカバリは 4 選択肢のダイアログ方式とする
 
-**Status**: Accepted  
-**Date**: 2026-07-03
+- **Status**: Accepted
+- **Date**: 2026-07-03
 
 ### Context
 アプリが `current.json` を残したまま終了 (クラッシュや強制終了) した場合、
@@ -783,9 +799,9 @@ MVVM へリファクタリングする。**
 
 ## ADR-0018: 業務再開時に同日判定ダイアログを表示する
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0007, ADR-0009
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0007, ADR-0009
 
 ### Context
 「業務終了マークを押した後、やっぱりもう少し作業する」ケースがある。
@@ -821,9 +837,9 @@ MVVM へリファクタリングする。**
 
 ## ADR-0019: Enum は文字列シリアライズし、日本語エスケープを行わない
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0005
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0005
 
 ### Context
 `System.Text.Json` のデフォルト設定では以下の挙動となる:
@@ -871,9 +887,9 @@ JsonSerializerOptions options = new()
 
 ## ADR-0020: JSONL→CSV 変換ツールは別プロジェクトとして開発する
 
-**Status**: Accepted  
-**Date**: 2026-07-03  
-**関連**: ADR-0003
+- **Status**: Accepted
+- **Date**: 2026-07-03
+- **関連**: ADR-0003
 
 ### Context
 Excel で稼働記録を確認したいニーズがある (Redmine 連携が Phase 6-7 まで
@@ -920,9 +936,9 @@ Phase 1 では `WorkLogger.Core` の分離はまだ行わず、単一プロジ�
 
 ## ADR-0021: Recording 状態での業務終了イベント発生時の挙動
 
-**Status**: Accepted  
-**Date**: 2026-07-06  
-**関連**: ADR-0009, ADR-0015, ADR-0018
+- **Status**: Accepted
+- **Date**: 2026-07-06
+- **関連**: ADR-0009, ADR-0015, ADR-0018
 
 ### Context
 
@@ -981,34 +997,11 @@ Hexia の実務感覚として、**破壊的操作 (作業中エントリの強�
 | **B (Phase 1 から確認ダイアログ)** | Phase 1 スコープ膨張。S9 と重複実装になる |
 | **C (例外拒否)** | ユーザー操作の意図を汲めない。「押したのに動かない」ストレス |
 | **A + ボタン制御 (Recording 中は業務終了ボタン無効化)** | 業務終了不能な状態が発生し実運用で混乱 |
-
----
-## 変更履歴
-
-| 日付 | 変更内容 | 著者 |
-|---|---|---|
-| 2026-07-03 | 初版作成。ADR-0001 〜 ADR-0020 を確定 | Hexia |
-| 2026-07-06 | ADR-0021 を追加 | Hexia |
-
----
-
-## 今後の ADR 追加予定
-
-Phase 2 以降で以下の判断が発生する可能性がある。判断時にこの文書に追記する:
-
-- MVVM 移行時のフレームワーク選定 (CommunityToolkit.Mvvm 等)
-- タスクトレイライブラリの選定 (Hardcodet.NotifyIcon.Wpf 等)
-- グローバルホットキー実装方式 (Win32 API 直呼び / ライブラリ利用)
-- 単体テストフレームワーク (xUnit / NUnit / MSTest)
-- Redmine API クライアントライブラリの選定
-- SQLite 移行時のデータマイグレーション方式
-- WorkLogger.Core 分離のタイミングと構成
-
 ## ADR-0022: 絵文字はモノクロ表示のまま維持し、Phase 2 で自前アイコンに移行
 
-**Status**: Accepted  
-**Date**: 2026-07-06  
-**関連**: ADR-0015
+- **Status**: Accepted
+- **Date**: 2026-07-06
+- **関連**: ADR-0015
 
 ### Context
 
@@ -1336,7 +1329,6 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 - Single-file 化しても Directory.GetCurrentDirectory() で問題なし
   (一時展開先でなく起動場所を参照)
 
-
 ### 更新 (2026-07-10): Single-file → Framework-dependent
 
 当初 Single-file Self-contained を採用したが、以下の問題で
@@ -1356,8 +1348,8 @@ Framework-dependent フォルダ配布に変更:
 - ビルドがシンプル化
 
 「複雑さの原因 (全部詰め込む Single-file) を消す」本質的判断。
-  ---
-  ## ADR-0029: Redmine プロジェクト取得 (Phase 6-D)
+---
+## ADR-0029: Redmine プロジェクト取得 (Phase 6-D)
 
 ### 決定 1: 専用取得画面 (判断 3 = A)
 
@@ -1514,11 +1506,11 @@ WorkLogger 本体は Phase 7 で完成。
 外出先記録 → Teams → PC 取り込みのワークフロー。
 
 ---
-## ADR-0016: スマホ取り込み画面の作業分類をドリルダウン化 (方針C)
+## ADR-0033: スマホ取り込み画面の作業分類をドリルダウン化 (方針C)
 
-- Status: ✅ Accepted
-- Date: 2026-07-15
-- Version: v1.2.1
+- **Status**: ✅ Accepted
+- **Date**: 2026-07-15
+- **Version**: v1.2.1
 
 ### 文脈 (Context)
 Phase 8 のスマホ取り込み画面 (ImportWindow) は、DataGrid の各行に
@@ -1547,14 +1539,12 @@ ImportViewModel.SelectedItem 経由で編集エリアに連動させる。
 - B案: 親 ViewModel が DrillLevels を1個持ち選択行で再構築
   → 行切り替えのたびに選択状態の退避/復元が必要でかえって複雑。却下。
 
+---
+## ADR-0034: xUnit v3 テストプロジェクト導入、本体はリポジトリ直下のまま暫定運用
 
-  ---
-  ---
-## ADR-0017: xUnit v3 テストプロジェクト導入、本体はリポジトリ直下のまま暫定運用
-
-- Status: ✅ Accepted
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 v1.3.0 の品質向上パックとして単体テストを導入する。本体 csproj が
@@ -1588,11 +1578,11 @@ TestExplorer からテストが実行できない既知問題がある。
   → 全パス・git 履歴・IDE 設定が動き事故リスク大。テスト導入とは分離。先送り。
 
 ---
-## ADR-0018: 時刻の逆転 (start > end) を検証しない (現状仕様の追認)
+## ADR-0035: 時刻の逆転 (start > end) を検証しない (現状仕様の追認)
 
-- Status: ✅ Accepted (現状追認)
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted (現状追認)
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 ImportParser は開始・終了時刻がパースできれば時系列の妥当性を問わず
@@ -1616,11 +1606,11 @@ ImportParser は開始・終了時刻がパースできれば時系列の妥当�
 - Aggregator で弾く → 集計直前で防げるが、原因データが残り続ける。保留。
 
 ---
-## ADR-0019: BusinessDayCalculator は壁時計時刻で判定する (オフセット暗黙契約の追認)
+## ADR-0036: BusinessDayCalculator は壁時計時刻で判定する (オフセット暗黙契約の追認)
 
-- Status: ✅ Accepted (現状追認)
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted (現状追認)
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 CalcCurrentBusinessDate は now.Hour < cutoffHour で業務日を判定するが、
@@ -1643,11 +1633,11 @@ DateTimeOffset のオフセットを考慮しない。このため同一の瞬�
   UTC で運用したい将来ケースを縛る。今は不要 (YAGNI)。保留。
 
 ---
-## ADR-0020: TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認)
+## ADR-0037: TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認)
 
-- Status: ✅ Accepted (現状追認)
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted (現状追認)
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 AggregateAsync の対象絞り込み条件は Type==Work / EndTime あり /
@@ -1669,11 +1659,11 @@ RedmineIssueId あり / 未同期 の4つで、IsBackground (並行作業フラ�
 - 背景タスクを別 ActivityId で送る → 運用設計が必要。将来検討。
 
 ---
-## ADR-0021: 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用
+## ADR-0038: 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用
 
-- Status: ✅ Accepted (現状追認)
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted (現状追認)
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 Hours は Math.Round(Σ Duration.TotalHours, 2) で算出する。.NET の
@@ -1695,12 +1685,11 @@ midpoint (例: 0.125h) が偶数側 (0.12) に丸まり、直感的な四捨五�
   実害がなく変更理由が弱い。必要時に切替。保留。
 
 ---
----
-## ADR-0024: 設定/データのバックアップ・インポート機能を追加
+## ADR-0039: 設定/データのバックアップ・インポート機能を追加
 
-- Status: ✅ Accepted
-- Date: 2026-07-17
-- Version: v1.3.0
+- **Status**: ✅ Accepted
+- **Date**: 2026-07-17
+- **Version**: v1.3.0
 
 ### 文脈 (Context)
 PC 入れ替えや設定退避のため、config.json / projects.json / 稼働記録を
@@ -1730,3 +1719,31 @@ PC 入れ替えや設定退避のため、config.json / projects.json / 稼働�
 - フォルダにファイルを個別コピー → 持ち運びに不便。ZIP を採用。却下。
 - インポート時マージ → プロジェクトマスタのマージが複雑。全上書き+.bak を採用。却下。
 - config を data/ に移して場所を統一 → 既存動作を壊すリスク。今回スコープ外。保留。
+
+---
+
+## 変更履歴
+
+| 日付 | 変更内容 | 著者 |
+|---|---|---|
+| 2026-07-03 | 初版作成。ADR-0001 〜 ADR-0020 を確定 | Hexia |
+| 2026-07-06 | ADR-0021・ADR-0022 を追加 | Hexia |
+| 2026-07-08 | ADR-0023〜0027 を追加 (Phase 3-A〜5) | Hexia |
+| 2026-07-10 | ADR-0028 を追加 (配布形態) | Hexia |
+| 2026-07-13 | ADR-0029〜0032 を追加 (Phase 6-D〜8) | Hexia |
+| 2026-07-15 | ADR-0033 を追加 (v1.2.1 スマホ取り込みドリルダウン化) | Hexia |
+| 2026-07-17 | ADR-0034〜0039 を追加 (v1.3.0)。旧採番の重複 (0016〜0021, 0024 の二重採番) を 0033〜0039 に是正し、インデックス・書式を整理 | Hexia |
+
+---
+
+## 今後の ADR 追加予定
+
+将来以下の判断が発生する可能性がある。判断時にこの文書に追記する:
+
+- src/ tests/ へのリポジトリ構成分離 (ADR-0034 で先送りした構造負債)
+- start > end バリデーションの責務配置 (ADR-0035)
+- BusinessDayCalculator のオフセット契約の型明示 (ADR-0036)
+- IsBackground の集計除外要否 (ADR-0037、運用ルール確定後)
+- config.json への Version 付与 / config・data の保存場所統一 (ADR-0039)
+- SQLite 移行時のデータマイグレーション方式
+- WorkLogger.Core 分離のタイミングと構成
