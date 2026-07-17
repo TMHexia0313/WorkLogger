@@ -1,4 +1,16 @@
 <Solution>
+  <Folder Name="/docs/">
+    <File Path="docs/BUILD.md" />
+    <File Path="docs/DECISIONS.md" />
+    <File Path="docs/DESIGN.md" />
+    <File Path="docs/LEARNING.md" />
+    <File Path="docs/USER_MANUAL.md" />
+  </Folder>
+  <Folder Name="/solution items/">
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+    <File Path="THIRD-PARTY-NOTICES.txt" />
+  </Folder>
   <Project Path="src/WorkLogger/WorkLogger.csproj" />
   <Project Path="tests/WorkLogger.Tests/WorkLogger.Tests.csproj" />
 </Solution>
