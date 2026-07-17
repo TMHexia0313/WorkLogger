@@ -1592,6 +1592,13 @@ TestExplorer からテストが実行できない既知問題がある。
 - 今すぐ src/ tests/ 構成へ移行
   → 全パス・git 履歴・IDE 設定が動き事故リスク大。テスト導入とは分離。先送り。
 
+  #### 更新 (v1.4.1 / 2026-07-17): src/ tests/ 構成へ分離を実施
+  本 ADR で「先送り」とした src/tests 分離を v1.4.1 (バッチC-1) で実施した。
+  本体を src/WorkLogger/、テストを tests/WorkLogger.Tests/ へ git mv で移動 (履歴維持)。
+  物理分離により DefaultItemExcludes (WorkLogger.Tests\** 除外) が不要となり削除。
+  .slnx のプロジェクトパスと Tests.csproj の ProjectReference を新構成へ更新。
+  ルートの global.json (MTPランナー指定) は据え置きで src/tests 両方に効くことを確認 (121本green)。
+
 ---
 ## ADR-0035: 時刻の逆転 (start > end) を検証しない (現状仕様の追認)
 
@@ -1873,6 +1880,7 @@ LogsMigrationService の哲学 (Move ではなく Copy・元ファイル保持�
 - Version を semver 文字列に → アプリ版数との混同・比較実装の煩雑さから却下。
 - ZIP 内パスも conf/ へ変更 → 旧バックアップとの互換が崩れ formatVersion を上げる
   必要が生じる。展開先マッピングのみで足りるため却下。
+
 
 
 ---

@@ -413,7 +413,6 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 
 | 項目 | 内容 | ADR |
 |---|---|---|
-| リポジトリ構成 | 本体がリポジトリ直下（テストを DefaultItemExcludes で除外）。src/tests 分離は先送り | 0034 |
 | オフセット | BusinessDayCalculator が壁時計時刻で判定（JST 前提の暗黙契約） | 0036 |
 
 ---
