@@ -4155,3 +4155,25 @@ ContextMenu 経由で MessageBox を出すと一瞬で消える:
   start>end 未検証 / オフセット暗黙契約 / IsBackground 二重計上 / 銀行丸め
   の4つを炙り出し ADR-0018〜0021 に記録。
 - xUnit1051 警告は TestContext.Current.CancellationToken を渡して解消。
+
+---
+## v1.3.0 – ログ基盤と例外処理 (2026-07-17)
+
+### やったこと
+- Serilog 4.4.0 + Sinks.File 7.0.0 導入。app-logs に日次31日ローテlog。
+- App.xaml.cs に起動/終了ログ + CloseAndFlush。
+- グローバル例外ハンドラ3系統 (UI=終了 / 非UI=終了 / 未観測Task=継続) を登録。
+- 例外整形を純粋関数 ExceptionFormatter に切り出し、単体テスト7本追加 (計67本)。
+
+### 学び
+- WPFの未処理例外は発生文脈で捕捉箇所が3つに分かれる。1つでは漏れる。
+- DispatcherUnhandledException で Handled=false のまま抜けると OnExit を通らず
+  CloseAndFlush が走らずログが飛ぶ。Handled=true→Shutdown() で綺麗に終了。
+- ImplicitUsings + UseWPF の暗黙 using には System.IO が含まれない場合がある。
+  新規ファイルは明示 using が確実。
+- 例外時の継続/終了は深刻度で分ける。UI操作起因(#1)は終了、投げっぱなしTask(#3)は継続。
+- 【手動テストの罠】例外ハンドラの確認は「デバッガなし実行」で。VSのF5だと
+  デバッガが例外を横取りし、ハンドラより先に止まる。exe直接 or Ctrl+F5 で確認。
+- 【ビルドの罠】トレイ常駐(NotifyIcon)のため、手動起動したexeがビルド時にロック。
+  MSB3027発生時は Get-Process WorkLogger | Stop-Process してから再ビルド。
+- ZScaler 環境でも NuGet.org からの Serilog 取得は通った。

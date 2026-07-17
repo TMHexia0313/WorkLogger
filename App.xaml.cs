@@ -32,6 +32,14 @@ public partial class App : Application
     /// </summary>
     protected override void OnStartup(StartupEventArgs e)
     {
+        // ログ初期化 (最優先。以降の処理が落ちても記録できるように)
+        Services.LoggingSetup.Initialize(AppContext.BaseDirectory);
+
+        // グローバル例外ハンドラ登録 (ADR-0023)
+        RegisterGlobalExceptionHandlers();
+
+        Serilog.Log.Information("WorkLogger 起動 (v{Version})",
+            System.Reflection.Assembly.GetExecutingAssembly().GetName().Version);
         _mutex = new Mutex(true, MutexName, out bool createdNew);
         _mutexOwned = createdNew;
 
@@ -73,5 +81,51 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    /// <summary>
+    /// 3系統の未処理例外ハンドラを登録する (UIスレッド / 非UIスレッド / 未観測Task)。
+    /// </summary>
+    private void RegisterGlobalExceptionHandlers()
+    {
+        // #1 UIスレッド: ログして継続 (復帰可能)
+        DispatcherUnhandledException += (_, args) =>
+        {
+            Serilog.Log.Fatal(args.Exception,
+                Services.ExceptionFormatter.BuildLogMessage(args.Exception, "UIスレッド"));
+
+            MessageBox.Show(
+                Services.ExceptionFormatter.BuildUserMessage(args.Exception),
+                "WorkLogger - エラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+
+            args.Handled = true; // アプリ継続 (状態は不安定な可能性あり)
+            Shutdown(1);
+        };
+
+        // #2 非UIスレッド: ログして落ちる (復帰不可)
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+            {
+                Serilog.Log.Fatal(ex,
+                    Services.ExceptionFormatter.BuildLogMessage(ex, "非UIスレッド"));
+            }
+            else
+            {
+                Serilog.Log.Fatal("非UIスレッドで非Exception型の未処理例外: {Obj}",
+                    args.ExceptionObject);
+            }
+            Serilog.Log.CloseAndFlush(); // 落ちる前に確実に書き出す
+        };
+
+        // #3 未観測Task: ログして観測済みにする (プロセス継続)
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Serilog.Log.Error(args.Exception,
+                Services.ExceptionFormatter.BuildLogMessage(args.Exception, "未観測Task"));
+            args.SetObserved(); // 観測済みにしてプロセス即死を防ぐ
+        };
     }
 }

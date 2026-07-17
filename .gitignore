@@ -57,3 +57,6 @@ config.json
 # Redmine 接続情報 (暗号化、個人ごと)
 redmine.dat
 **/redmine.dat
+
+# アプリ診断ログ (Serilog, ADR-0022)
+app-logs/
