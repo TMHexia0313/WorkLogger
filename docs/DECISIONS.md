@@ -58,6 +58,7 @@
 | ADR-0038 | 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用 | ✅ Accepted (現状追認) |
 | ADR-0039 | 設定/データのバックアップ・インポート機能を追加 | ✅ Accepted |
 | ADR-0040 | RedmineClient をファクトリ経由で抽象化する | ✅ Accepted |
+| ADR-0041 | config.json の Version 付与と保存場所の conf/ 配下統一 | ✅ Accepted |
 
 ---
 
@@ -192,7 +193,7 @@ Phase 1 のデータモデルは不変オブジェクト中心で、null 安全�
 
 ## ADR-0004: データ保存先を exe 同梱の `./data` とし、config.json で変更可能にする
 
-- **Status**: Accepted
+- **Status**: 🔄 Superseded by ADR-0041 (config 配置部分)
 - **Date**: 2026-07-03
 
 ### Context
@@ -242,6 +243,13 @@ Hexia の要望として以下があった:
 | `%LOCALAPPDATA%\WorkLogger\` | 同上。OneDrive 同期対象外の利点はあるが優先度低 |
 | `C:\WorkLog\` 固定 | 固定は柔軟性がなく却下。ただし config で指定可能 |
 | ユーザーのドキュメントフォルダ | OneDrive 同期の影響を受けやすい |
+
+#### 更新 (v1.4.0 / 2026-07-17): config の配置を conf/ 配下へ移動
+本 ADR の「config.json を exe 直下に置く」判断のうち **配置部分を ADR-0041 で Supersede** する。
+config.json は exe 直下 conf/ フォルダへ移し、projects.json と
+同居させる (移行は起動時フォールバック + Copy 昇格、旧ファイルは残置)。
+なお dataDirectory を config で変更可能とする点、exe フォルダ基準でポータブルに
+動作させる思想自体は維持する (conf/ も exe 相対で固定)。
 
 ---
 
@@ -1102,6 +1110,12 @@ Hexia の設計思想 (Linux FHS 的な整理):
 Phase 3-A では logs のみ分離。config/projects の exe 同居化、
 current の AppData 移行は段階的に実装する。
 
+#### 更新 (v1.4.0 / 2026-07-17): config/projects を conf/ へ集約 (ADR-0041)
+本 ADR で「将来課題」とした config/projects の exe 同居化を ADR-0041 で実施した。
+exe 直下 conf/ フォルダに config.json / projects.json を集約し、
+data/ (稼働記録・ current.json) と役割で物理分離する(FHS 的整理の完成)。
+projects.json の旧位置 (DataDirectory 配下) からは起動時に Copy 昇格で移行する。
+
 ---
 ## ADR-0024: プロジェクトの論理削除と UI 設計 (Phase 3-B)
 
@@ -1785,7 +1799,83 @@ new した時点で実 I/O が走りテスト不能だった。
 ### 代替案 (Alternatives)
 - 単一 IRedmineClient を注入 → using の都度生成モデルと認証保持を壊す。不採用。
 - DI コンテナ導入 → 手動注入で足りる。YAGNI で不採用。
+---
+### ADR-0041: config.json の Version 付与と保存場所の conf/ 配下統一
+- **Status**: ✅ Accepted
+- **Date**: 2026-07-17
+- **Version**: v1.4.0 (バッチC-2)
+- **関連**: ADR-0004 を Supersede (config 配置部分) / ADR-0023 の将来課題を回収 /
+  ADR-0039 の結果欄で挙げた「config 非対称・Version 欠如」を解消 /
+  LogsMigrationService (ADR-0023) の Copy 移行哲学を継承
 
+#### 文脈 (Context)
+v1.3.1 時点で config.json は exe 直下 (ADR-0004)、projects.json は DataDirectory
+配下と保存場所が非対称だった。加えて config.json には Version フィールドが無く
+(projects.json は ProjectsFileWrapper.Version=1 を持つ)、将来スキーマ変更時の
+マイグレーション判定ができない。この非対称と Version 欠如は ADR-0039 の結果欄で
+「将来課題」として明記されていた。v1.4.0 (バッチC-2) で回収する。バッチC-1
+(src/tests 分離) とは独立して実施する (パス・ビルド設定に影響しないため)。
+
+なお当初は「config を DataDirectory 配下へ移す」案を検討したが、AppConfig 自身が
+DataDirectory を保持するため、config を DataDirectory 配下に置くと「config を読む
+前に DataDirectory を知る必要がある」という自己参照 (鶏と卵) に陥る。config は
+ブートストラップの起点であり、その配置は「設定」ではなく「規約」とすべきと判断した。
+
+#### 決定 (Decision)
+
+##### 決定1: exe 直下 conf/ フォルダへ設定ファイルを集約 (ADR-0004 を Supersede)
+- config.json / projects.json を exe 直下の conf/ フォルダへ集約する。
+- conf/ は exe 相対で固定し、DataDirectory 設定には従わない (ブートストラップの起点)。
+- data/ (稼働記録・current.json) と役割で物理フォルダ分離する (FHS 的整理、ADR-0023 完成)。
+- redmine.dat は exe 直下のまま維持 (DPAPI 暗号化・個人ごとのシークレット。
+  data/ や conf/ に移すとバックアップに巻き込むリスクがあるため線引き)。
+
+##### 決定2: 移行方式 = 起動時フォールバック + Copy 昇格 (旧ファイルは残す)
+LogsMigrationService の哲学 (Move ではなく Copy・元ファイル保持・「元が無い＝移行
+不要」を成功扱い・例外を握って起動を止めない) を継承する。
+- 読み込み先の判断は純粋関数 ConfigMigrationPlanner.DecideSource(newExists, oldExists)
+  に集約: 新位置あり→UseNew / 旧位置のみ→MigrateFromOld / どちらも無し→CreateDefault。
+- config: 旧位置 (exe 直下) を読む → スキーマ更新 → 新位置 (conf/) へ書く → 旧は残置。
+  (単純 Copy ではなく「読→版数更新→書」とし、移行と同時にスキーマを 0→1 へ引き上げる)
+- projects: 旧位置 (DataDirectory 配下) から新位置 (conf/) へ Copy 昇格 → 旧は残置。
+  (projects は ProjectsFileWrapper.Version=1 を既に持つためスキーマ変換は不要)
+- 旧ファイル残置による「旧位置を編集しても効かない」混乱は Serilog ログで担保する。
+- 移行は冪等 (2 回目以降は新位置が存在するため UseNew となり再移行しない)。
+
+##### 決定3: Version は整数スキーマ番号
+- AppConfig に int SchemaVersion を追加。現行 AppConfig.CurrentSchema = 1。
+- semver 文字列は採用しない (アプリ版数と混同・比較が煩雑)。
+- 現行 config には本フィールドが無く、デシリアライズ時に既定値 0 になる。これを
+  「フィールド欠如＝スキーマ0 (旧)」の自動判定に利用する。
+- 判定は純粋関数 ConfigMigrationPlanner.DecideSchemaAction(configSchema, currentSchema):
+  < → Migrate / == → UpToDate / > → Downgrade (新版で作られた config、警告ログ)。
+
+#### 結果 (Consequences)
+- config/projects/稼働記録の配置が「conf/ (設定) と data/ (可変データ)」に整理され、
+  ADR-0039 で指摘した非対称が解消。ADR-0023 の FHS 的整理も完成した。
+- SchemaVersion により将来のスキーマ変更をマイグレーションで吸収する下地ができた。
+- 旧 exe ロールバック時も旧 config/projects が残るため復帰可能。
+- 判断ロジックを純粋関数 ConfigMigrationPlanner に切り出し単体テスト (計 9 本追加、
+  総 121 本 green)。実 I/O (Copy 昇格・移行) は手動確認とした (ADR-0034 準拠)。
+- バックアップの ZIP 内パスは data/projects.json のまま維持し (BackupPlanner 不変)、
+  展開先だけ conf/ へマッピングする。これにより v1.3.0 で作成した旧 ZIP も
+  conf/ へ正しく復元でき、formatVersion を上げずに互換を維持できる。
+- ⚠️ 将来 config のスキーマを変える際は CurrentSchema をインクリメントし、
+  MigrateSchema に 0→1 以降の変換を追加する必要がある。
+
+#### 代替案 (Alternatives)
+- config を DataDirectory 配下へ移す → AppConfig が DataDirectory を保持するため
+  自己参照 (鶏と卵) に陥る。破綻するため却下。
+- config を exe 直下のまま維持し Version だけ追加 → 非対称の負債が残る。C-2 の動機
+  (非対称解消) を半分しか満たさないため却下。
+- Copy 後に旧を削除 (Move 相当) → LogsMigrationService の Copy＋保持哲学との一貫性と
+  ロールバック余地を優先して却下。旧残置の混乱は Serilog ログで担保する。
+- Version を semver 文字列に → アプリ版数との混同・比較実装の煩雑さから却下。
+- ZIP 内パスも conf/ へ変更 → 旧バックアップとの互換が崩れ formatVersion を上げる
+  必要が生じる。展開先マッピングのみで足りるため却下。
+
+
+---
 ## 変更履歴
 
 | 日付 | 変更内容 | 著者 |
@@ -1797,6 +1887,7 @@ new した時点で実 I/O が走りテスト不能だった。
 | 2026-07-13 | ADR-0029〜0032 を追加 (Phase 6-D〜8) | Hexia |
 | 2026-07-15 | ADR-0033 を追加 (v1.2.1 スマホ取り込みドリルダウン化) | Hexia |
 | 2026-07-17 | ADR-0034〜0039 を追加 (v1.3.0)。旧採番の重複 (0016〜0021, 0024 の二重採番) を 0033〜0039 に是正し、インデックス・書式を整理 | Hexia |
+| 2026-07-17 | ADR-0040～0041 を追加 (v1.4.0 バッチC-2)。config/projects を conf/ へ統一し config に SchemaVersion 付与。ADR-0004 (config配置) と ADR-0023 (projects配置将来課題) を Supersede | Hexia |
 
 ---
 
@@ -1805,9 +1896,5 @@ new した時点で実 I/O が走りテスト不能だった。
 将来以下の判断が発生する可能性がある。判断時にこの文書に追記する:
 
 - src/ tests/ へのリポジトリ構成分離 (ADR-0034 で先送りした構造負債)
-- start > end バリデーションの責務配置 (ADR-0035)
-- BusinessDayCalculator のオフセット契約の型明示 (ADR-0036)
-- IsBackground の集計除外要否 (ADR-0037、運用ルール確定後)
-- config.json への Version 付与 / config・data の保存場所統一 (ADR-0039)
 - SQLite 移行時のデータマイグレーション方式
-- WorkLogger.Core 分離のタイミングと構成
+- WorkLogger.Core 分離のタイミングと構成---

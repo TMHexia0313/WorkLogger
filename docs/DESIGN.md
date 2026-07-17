@@ -1,7 +1,7 @@
 # WorkLogger 技術設計文書
 
 **更新日**: 2026-07-17  
-**バージョン**: v1.3.0  
+**バージョン**: v1.4.0  
 **著者**: Hexia
 
 本文書は WorkLogger の技術設計を、実装済みの実態に基づいて記述する。
@@ -158,7 +158,7 @@ public record TicketNode(/* Id, Subject, ParentId? */);  // チケット階層�
 
 ### 3.4 AppConfig
 
-アプリ設定を表す不変 record。`config.json` に保存（exe 直下、ADR-0004）。
+アプリ設定を表す不変 record。config.json に保存（exe 直下 conf/、ADR-0041。 スキーマ版数 SchemaVersion を持ち、将来のマイグレーション判定に使う）。
 主な項目: `DataDirectory`, `LogsDirectory`, `BusinessDayCutoffHour`（既定 5、ADR-0008）,
 ホットキー設定, アイドルリマインダー設定, `RedmineDefaultActivityId` 等。
 `CreateDefault()` で全項目デフォルト値を生成（初回起動時のフォールバック）。
@@ -177,15 +177,14 @@ public record TicketNode(/* Id, Subject, ParentId? */);  // チケット階層�
 
 | ファイル | 場所 | 分類 |
 |---|---|---|
-| `config.json` | exe 直下 | 設定 |
-| `data/projects.json` | DataDirectory 配下 | 設定 |
+| `conf/config.json` | exe 直下conf/（ADR-0041） | 設定 |
+| `conf/projects.json` | exe 直下conf/（ADR-0041）| 設定 |
 | `data/logs/YYYY-MM.jsonl` | LogsDirectory 配下 | データ（稼働記録） |
 | `data/current.json` | DataDirectory 配下 | 状態（進行中スナップショット） |
 | `redmine.dat` | exe 直下 | 状態（DPAPI 暗号化、個人ごと） |
 | `app-logs/app-YYYYMMDD.txt` | exe 直下 | 診断ログ（v1.3.0、ADR-0022） |
 
-設定（config/projects）と稼働記録（logs）と診断ログ（app-logs）を役割で分離する
-（ADR-0022, 0023）。
+設定（conf/ 配下の config/projects）と稼働記録（data/logs）と診断ログ（app-logs）を 役割で物理フォルダに分離する（ADR-0022, 0023, 0041）。config/projects は exe 相対の conf/ に固定し（DataDirectory 設定には従わない・ブートストラップの起点のため）、 旧位置（exe 直下 config.json / DataDirectory 配下 projects.json）からは起動時に 自動移行する（Copy 昇格・旧ファイルは残置）。
 
 ### 4.2 JSONL フォーマット
 
@@ -416,7 +415,6 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 |---|---|---|
 | リポジトリ構成 | 本体がリポジトリ直下（テストを DefaultItemExcludes で除外）。src/tests 分離は先送り | 0034 |
 | オフセット | BusinessDayCalculator が壁時計時刻で判定（JST 前提の暗黙契約） | 0036 |
-| 保存場所の非対称 | config は exe 直下、projects は data/ 配下。config に Version フィールドなし | 0039 |
 
 ---
 
@@ -427,3 +425,4 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 | 2026-07-03 | v0.1 | 初版スケルトン作成 |
 | 2026-07-17 | v1.3.0 | 全 Phase + v1.3.0 完成時点の実態を反映して全面改訂 |
 | 2026-07-17 | v1.3.1 | 負債精算(バッチB): RedmineClient を IRedmineClientFactory で抽象化、3VMをテスト可能化 (ADR-0040) |
+| 2026-07-17 | v1.4.0 | 負債精算(バッチC-2): config/projects を conf/ へ統一、config に SchemaVersion 付与、旧位置から起動時自動移行 (ADR-0041、ADR-0004/0023 を Supersede) |
