@@ -16,15 +16,15 @@ namespace WorkLogger.Services;
 /// </remarks>
 public class BackupService
 {
-    private readonly string _exeDirectory;   // config.json の場所 (ADR-0004)
+    private readonly string _confDirectory; // config.json / projects.json の場所 (ADR-0041)
     private readonly string _dataDirectory;  // projects.json / logs の場所
     private readonly JsonSerializerOptions _jsonOptions;
 
-    /// <param name="exeDirectory">config.json のあるフォルダ (通常 exe 直下)。</param>
-    /// <param name="dataDirectory">projects.json / logs のあるフォルダ (通常 ./data)。</param>
-    public BackupService(string exeDirectory, string dataDirectory)
+    /// <param name="confDirectory">config.json / projects.json のあるフォルダ (exe直下/conf)。</param>
+    /// <param name="dataDirectory">logs のあるフォルダ (通常 ./data)。</param>
+    public BackupService(string confDirectory, string dataDirectory)
     {
-        _exeDirectory = exeDirectory;
+        _confDirectory = confDirectory;
         _dataDirectory = dataDirectory;
         _jsonOptions = new JsonSerializerOptions
         {
@@ -37,8 +37,8 @@ public class BackupService
     /// <summary>実ファイルパスを種別・ZIP内パスから解決する。</summary>
     private string ResolveSourcePath(BackupItemKind kind) => kind switch
     {
-        BackupItemKind.Config => Path.Combine(_exeDirectory, "config.json"),
-        BackupItemKind.Projects => Path.Combine(_dataDirectory, "projects.json"),
+        BackupItemKind.Config => Path.Combine(_confDirectory, "config.json"),
+        BackupItemKind.Projects => Path.Combine(_confDirectory, "projects.json"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "解決不能な種別です。")
     };
 
@@ -169,8 +169,8 @@ public class BackupService
     /// <summary>ZIP 内エントリの展開先実パスを解決する (Manifest/Unknown は null)。</summary>
     private string? ResolveDestPath(BackupItemKind kind, string zipEntryFullName) => kind switch
     {
-        BackupItemKind.Config => Path.Combine(_exeDirectory, "config.json"),
-        BackupItemKind.Projects => Path.Combine(_dataDirectory, "projects.json"),
+        BackupItemKind.Config => Path.Combine(_confDirectory, "config.json"),
+        BackupItemKind.Projects => Path.Combine(_confDirectory, "projects.json"),
         // logs は data/logs/... の相対を維持して復元
         BackupItemKind.WorkLog => Path.Combine(
             _dataDirectory,
@@ -194,8 +194,8 @@ public class BackupService
 
         var destPath = source.ItemKind switch
         {
-            BackupItemKind.Config => Path.Combine(_exeDirectory, "config.json"),
-            BackupItemKind.Projects => Path.Combine(_dataDirectory, "projects.json"),
+            BackupItemKind.Config => Path.Combine(_confDirectory, "config.json"),
+            BackupItemKind.Projects => Path.Combine(_confDirectory, "projects.json"),
             _ => null
         };
         if (destPath is null) return Task.FromResult(false);

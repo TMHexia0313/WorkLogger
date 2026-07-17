@@ -57,14 +57,21 @@ public partial class MainWindow : Window
     {
         try
         {
-            // 1. 設定読み込み
-            var configLoader = new AppConfigLoader();
+            // 1. 設定読み込み (config は exe直下/conf に統一、旧位置から移行 ADR-0041)
+            var exeDir = AppContext.BaseDirectory;
+            var confDir = System.IO.Path.Combine(exeDir, "conf");
+            var configLoader = new AppConfigLoader(exeDir);   // 内部で conf/ を見る & 旧位置移行
             _config = await configLoader.LoadAsync();
+
+            // DataDirectory を絶対パス化 (logs / current.json 用)
+            var dataDir = System.IO.Path.IsPathRooted(_config.DataDirectory)
+                ? _config.DataDirectory
+                : System.IO.Path.Combine(exeDir, _config.DataDirectory);
 
             // 2. サービス初期化
             _redmineClientFactory = new RedmineClientFactory();
             _storage = new JsonLinesStorage(_config.LogsDirectory);
-            _projectRepo = new ProjectRepository(_config.DataDirectory);
+            _projectRepo = new ProjectRepository(confDir, dataDir);  // conf基準+旧data移行元
             _projects = await _projectRepo.LoadAllAsync();
             _currentEntryStorage = new CurrentEntryJsonStorage(_config.DataDirectory);
             _tracker = new TimeTracker(_storage, _currentEntryStorage);
@@ -490,7 +497,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
         }
 
         // 設定画面用のサービスを準備
-        var configLoader = new AppConfigLoader();
+        var configLoader = new AppConfigLoader(AppContext.BaseDirectory);
         var migrationService = new LogsMigrationService();
         var redmineStore = new RedmineCredentialStore();
 
@@ -525,8 +532,9 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             return;
         }
 
-        // config.json は exe 直下 (ADR-0004)、projects.json / logs は DataDirectory 基準
+        // config.json / projects.json は exe直下/conf (ADR-0041)、logs は DataDirectory 基準
         var exeDir = AppContext.BaseDirectory;
+        var confDir = System.IO.Path.Combine(exeDir, "conf");
         var dataDir = System.IO.Path.IsPathRooted(_config.DataDirectory)
             ? _config.DataDirectory
             : System.IO.Path.Combine(exeDir, _config.DataDirectory);
@@ -535,7 +543,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             .GetName().Version?.ToString() ?? "unknown";
 
         var viewModel = new ViewModels.BackupViewModel(
-            new Services.BackupService(exeDir, dataDir), appVersion);
+            new Services.BackupService(confDir, dataDir), appVersion);  // ← 第1引数 confDir
         var window = new BackupWindow(viewModel) { Owner = this };
         window.ShowDialog();
     }

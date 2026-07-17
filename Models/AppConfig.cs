@@ -51,9 +51,12 @@ public record AppConfig(
     bool IdleReminderEnabled = true,
     int IdleReminderMinutes = 10, 
     int IdleReminderMaxCount = 5 ,
-    int RedmineDefaultActivityId = 15
+    int RedmineDefaultActivityId = 15,
+    int SchemaVersion = 0 // ← 追加。旧configは欠如=0になる (ADR-0041)
 )
 {
+    /// <summary>現行の config スキーマ番号 (ADR-0041)。</summary>
+    public const int CurrentSchema = 1;
     /// <summary>
     /// 全項目デフォルト値の <see cref="AppConfig"/> を返す。
     /// </summary>
@@ -75,6 +78,7 @@ public record AppConfig(
         IdleReminderEnabled: true,
         IdleReminderMinutes: 10,
         IdleReminderMaxCount: 5,
-        RedmineDefaultActivityId: 15
+        RedmineDefaultActivityId: 15,
+        SchemaVersion: CurrentSchema
     );
 }

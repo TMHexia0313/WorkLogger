@@ -17,9 +17,8 @@ namespace WorkLogger.Services;
 /// </remarks>
 public class ProjectRepository : IProjectRepository
 {
-    /// <summary>プロジェクトマスタファイルの完全パス。</summary>
-    private readonly string _filePath;
-
+    private readonly string _newPath; // conf/projects.json (新・正)
+    private readonly string _oldPath; // {legacyDataDir}/projects.json (旧・移行元)
     /// <summary>JSON シリアライザ設定。</summary>
     private readonly JsonSerializerOptions _jsonOptions;
 
@@ -27,10 +26,12 @@ public class ProjectRepository : IProjectRepository
     /// <see cref="ProjectRepository"/> の新しいインスタンスを初期化する。
     /// </summary>
     /// <param name="dataDirectory">データディレクトリのパス。省略時は <c>./data</c>。</param>
-    public ProjectRepository(string? dataDirectory = null)
+    /// <param name="confDirectory">設定フォルダ (exe直下/conf)。新位置の基準。</param>
+    /// <param name="legacyDataDirectory">旧 projects.json のあった data フォルダ (移行元)。</param>
+    public ProjectRepository(string confDirectory, string? legacyDataDirectory = null)
     {
-        var baseDir = dataDirectory ?? "./data";
-        _filePath = Path.Combine(baseDir, "projects.json");
+        _newPath = Path.Combine(confDirectory, "projects.json");
+        _oldPath = Path.Combine(legacyDataDirectory ?? "./data", "projects.json");
 
         _jsonOptions = new JsonSerializerOptions
         {
@@ -40,27 +41,36 @@ public class ProjectRepository : IProjectRepository
         };
     }
 
+
     /// <inheritdoc/>
     public async Task<IReadOnlyList<ProjectMaster>> LoadAllAsync(
         CancellationToken cancellationToken = default)
     {
-        // ファイルがなければデフォルトを生成
-        if (!File.Exists(_filePath))
+        var source = ConfigMigrationPlanner.DecideSource(
+            newExists: File.Exists(_newPath),
+            oldExists: File.Exists(_oldPath));
+
+        // 旧位置のみ → 新位置(conf/)へ Copy 昇格 (旧は残す)。以降は新位置を読む。
+        if (source == ConfigMigrationPlanner.ConfigSource.MigrateFromOld)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_newPath)!);
+            File.Copy(_oldPath, _newPath, overwrite: false);
+            Serilog.Log.Information(
+                "旧 projects.json ({Old}) を新位置 ({New}) へ移行しました。旧ファイルは残置します。",
+                _oldPath, _newPath);
+        }
+        // どちらも無ければデフォルト生成 (新位置に書く)
+        else if (source == ConfigMigrationPlanner.ConfigSource.CreateDefault)
         {
             var defaults = CreateDefaultProjects();
             await SaveAsync(defaults, cancellationToken);
             return defaults;
         }
 
-        // 読み込み
-        string json = await File.ReadAllTextAsync(_filePath, cancellationToken);
+        string json = await File.ReadAllTextAsync(_newPath, cancellationToken);
         var wrapper = JsonSerializer.Deserialize<ProjectsFileWrapper>(json, _jsonOptions);
-
         if (wrapper is null || wrapper.Projects is null)
-        {
-            throw new JsonException(
-                $"プロジェクトマスタファイルの内容が不正です: {_filePath}");
-        }
+            throw new JsonException($"プロジェクトマスタファイルの内容が不正です: {_newPath}");
 
         return wrapper.Projects;
     }
@@ -72,13 +82,13 @@ public class ProjectRepository : IProjectRepository
         IReadOnlyList<ProjectMaster> projects,
         CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(_newPath)!);
 
         var wrapper = new ProjectsFileWrapper(Version: 1, Projects: projects);
         string json = JsonSerializer.Serialize(wrapper, _jsonOptions);
 
         await File.WriteAllTextAsync(
-            _filePath,
+            _newPath,
             json,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             cancellationToken);

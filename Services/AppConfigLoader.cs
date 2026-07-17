@@ -2,48 +2,36 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Serilog;
 using WorkLogger.Models;
 
 namespace WorkLogger.Services;
 
 /// <summary>
-/// アプリケーション設定 (<c>config.json</c>) の読み込みを担うサービス。
+/// アプリケーション設定 (config.json) の読み込みを担うサービス。
+/// v1.4.0 (ADR-0041): 保存先を exe直下 → exe直下/conf/ へ統一。旧位置からの
+/// 起動時フォールバック移行 (読込→スキーマ更新→新位置書込→旧保持) に対応。
 /// </summary>
-/// <remarks>
-/// <para>
-/// <c>config.json</c> は exe と同じフォルダに配置される (ADR-0004)。
-/// 未存在時はデフォルト値のファイルを自動生成する。
-/// </para>
-/// <para>
-/// <strong>エラー耐性方針</strong>:
-/// 設定ファイルが壊れていてもデフォルト値でアプリ起動を続行する。
-/// ユーザーが後から設定を修復できるよう、アプリの起動を妨げない。
-/// </para>
-/// </remarks>
 public class AppConfigLoader
 {
-    /// <summary>設定ファイル名（固定）。</summary>
     private const string ConfigFileName = "config.json";
+    private const string ConfDirName = "conf";
 
-    /// <summary>設定ファイルの完全パス。</summary>
-    private readonly string _filePath;
-
-    /// <summary>JSON シリアライザ設定。</summary>
+    private readonly string _newPath;   // conf/config.json (新・正)
+    private readonly string _oldPath;   // exe直下/config.json (旧・移行元)
     private readonly JsonSerializerOptions _jsonOptions;
 
-    /// <summary>読み込み時のエラー情報（デバッグ用）。エラーがなければ null。</summary>
     public string? LastLoadError { get; private set; }
 
-    /// <summary>
-    /// <see cref="AppConfigLoader"/> の新しいインスタンスを初期化する。
-    /// </summary>
     /// <param name="configDirectory">
-    /// 設定ファイル配置ディレクトリ。省略時はカレントディレクトリ (exe と同じフォルダ想定)。
+    /// 基準ディレクトリ。省略時はカレント (exe と同じフォルダ想定)。
+    /// 新位置は {baseDir}/conf/config.json、旧位置は {baseDir}/config.json。
     /// </param>
     public AppConfigLoader(string? configDirectory = null)
     {
         var baseDir = configDirectory ?? Directory.GetCurrentDirectory();
-        _filePath = Path.Combine(baseDir, ConfigFileName);
+        _newPath = Path.Combine(baseDir, ConfDirName, ConfigFileName);
+        _oldPath = Path.Combine(baseDir, ConfigFileName);
 
         _jsonOptions = new JsonSerializerOptions
         {
@@ -53,72 +41,109 @@ public class AppConfigLoader
         };
     }
 
-    /// <summary>
-    /// 設定を読み込む。ファイルが未存在または壊れている場合はデフォルト値を返す。
-    /// </summary>
-    /// <param name="cancellationToken">キャンセル要求トークン。</param>
-    /// <returns>アプリケーション設定。読み込みエラー時は <see cref="AppConfig.CreateDefault"/>。</returns>
-    /// <remarks>
-    /// このメソッドは例外を投げない設計。エラーは <see cref="LastLoadError"/> で参照可能。
-    /// </remarks>
     public async Task<AppConfig> LoadAsync(CancellationToken cancellationToken = default)
     {
         LastLoadError = null;
 
-        // 未存在ならデフォルトで生成 → 保存 → 返却
-        if (!File.Exists(_filePath))
-        {
-            var defaults = AppConfig.CreateDefault();
-            try
-            {
-                await SaveAsync(defaults, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                // 書き込み失敗しても致命的ではない（読み込み専用として動ける）
-                LastLoadError = $"config.json の初期生成に失敗しました: {ex.Message}";
-            }
-            return defaults;
-        }
+        var source = ConfigMigrationPlanner.DecideSource(
+            newExists: File.Exists(_newPath),
+            oldExists: File.Exists(_oldPath));
 
-        // 読み込み試行
+        return source switch
+        {
+            ConfigMigrationPlanner.ConfigSource.UseNew
+                => await LoadFromNewAsync(cancellationToken),
+            ConfigMigrationPlanner.ConfigSource.MigrateFromOld
+                => await MigrateFromOldAsync(cancellationToken),
+            _ => await CreateAndSaveDefaultAsync(cancellationToken),
+        };
+    }
+
+    /// <summary>新位置から読み、必要ならスキーマ移行して返す。</summary>
+    private async Task<AppConfig> LoadFromNewAsync(CancellationToken ct)
+    {
+        var config = await ReadOrNullAsync(_newPath, ct);
+        if (config is null) return AppConfig.CreateDefault();
+
+        var action = ConfigMigrationPlanner.DecideSchemaAction(
+            config.SchemaVersion, AppConfig.CurrentSchema);
+
+        if (action == ConfigMigrationPlanner.SchemaAction.Migrate)
+        {
+            config = MigrateSchema(config);           // 将来のスキーマ変換フック
+            await SaveAsync(config, ct);              // 上げた版数を書き戻す
+            Log.Information("config スキーマを v{Old}→v{New} へ移行しました。",
+                config.SchemaVersion, AppConfig.CurrentSchema);
+        }
+        else if (action == ConfigMigrationPlanner.SchemaAction.Downgrade)
+        {
+            Log.Warning("config のスキーマ v{Cfg} が現行 v{Cur} より新しいです。" +
+                "新しいバージョンで作成された設定の可能性があります。",
+                config.SchemaVersion, AppConfig.CurrentSchema);
+        }
+        return config;
+    }
+
+    /// <summary>旧位置(exe直下)から読み、新位置(conf/)へ移行する。旧ファイルは残す。</summary>
+    private async Task<AppConfig> MigrateFromOldAsync(CancellationToken ct)
+    {
+        var config = await ReadOrNullAsync(_oldPath, ct) ?? AppConfig.CreateDefault();
+        config = MigrateSchema(config);               // SchemaVersion を現行へ
+        await SaveAsync(config, ct);                  // 新位置 conf/ に書く
+        Log.Information(
+            "旧 config ({Old}) を検出し、新位置 ({New}) へ移行しました。" +
+            "旧ファイルは残置していますが、以後は新位置が使用されます。",
+            _oldPath, _newPath);
+        return config;
+    }
+
+    private async Task<AppConfig> CreateAndSaveDefaultAsync(CancellationToken ct)
+    {
+        var defaults = AppConfig.CreateDefault();
+        try { await SaveAsync(defaults, ct); }
+        catch (Exception ex)
+        {
+            LastLoadError = $"config.json の初期生成に失敗しました: {ex.Message}";
+        }
+        return defaults;
+    }
+
+    /// <summary>スキーマを現行へ引き上げる。今は版数の付与のみ (0→1)。</summary>
+    private static AppConfig MigrateSchema(AppConfig config)
+        => config.SchemaVersion == AppConfig.CurrentSchema
+            ? config
+            : config with { SchemaVersion = AppConfig.CurrentSchema };
+
+    /// <summary>指定パスから読む。壊れていれば LastLoadError を立てて null。</summary>
+    private async Task<AppConfig?> ReadOrNullAsync(string path, CancellationToken ct)
+    {
         try
         {
-            string json = await File.ReadAllTextAsync(_filePath, cancellationToken);
+            string json = await File.ReadAllTextAsync(path, ct);
             var config = JsonSerializer.Deserialize<AppConfig>(json, _jsonOptions);
-
             if (config is null)
-            {
-                LastLoadError = $"config.json の内容が null にデシリアライズされました: {_filePath}";
-                return AppConfig.CreateDefault();
-            }
-
+                LastLoadError = $"config.json が null にデシリアライズされました: {path}";
             return config;
         }
         catch (JsonException ex)
         {
             LastLoadError = $"config.json のパースに失敗しました: {ex.Message}";
-            return AppConfig.CreateDefault();
+            return null;
         }
         catch (IOException ex)
         {
             LastLoadError = $"config.json の読み込みに失敗しました: {ex.Message}";
-            return AppConfig.CreateDefault();
+            return null;
         }
     }
 
-    /// <summary>
-    /// 設定をファイルに書き込む（内部利用、初回生成のみ）。
-    /// </summary>
+    /// <summary>設定を新位置 (conf/config.json) に書き込む。</summary>
     public async Task SaveAsync(AppConfig config, CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
-
+        Directory.CreateDirectory(Path.GetDirectoryName(_newPath)!);
         string json = JsonSerializer.Serialize(config, _jsonOptions);
-
         await File.WriteAllTextAsync(
-            _filePath,
-            json,
+            _newPath, json,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             cancellationToken);
     }
