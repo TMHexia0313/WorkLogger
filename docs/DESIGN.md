@@ -276,20 +276,20 @@ Services 層のうち、ロジックの中核をなすもの。純粋ロジッ�
 
 | サービス | 責務 | テスト |
 |---|---|---|
-| `TimeTracker` | 状態機械・進行中エントリ管理 | 未（将来候補） |
+| `TimeTracker` | 状態機械・進行中エントリ管理 | ✅ fake |
 | `TicketHierarchy` | チケット親子ツリーの探索（GetRoots/GetChildren/HasChildren） | ✅ 純粋 |
 | `ImportParser` | スマホ記録テキストのパース（`ParseResult`、不正行はスキップ） | ✅ 純粋 |
 | `BusinessDayCalculator` | 業務日算出（cutoffHour 境界、深夜跨ぎ判定） | ✅ 純粋 |
 | `TimeEntryAggregator` | 未同期エントリを日次×issue で合算し Redmine 送信用に整形 | ✅ fake |
 | `BackupPlanner` | バックアップ判断ロジック（対象決定・分類・互換・.bak 命名） | ✅ 純粋 |
 | `BackupService` | バックアップ ZIP の実 I/O（BackupPlanner に従う） | I/O |
-| `SummaryService` | 期間集計（プロジェクト別・作業分類別、EndTime null はスキップ計数） | 未（将来候補） |
+| `SummaryService` | 期間集計（プロジェクト別・作業分類別、EndTime null はスキップ計数） | ✅ fake |
 | `ExcelExportService` | 集計の Excel 出力（ClosedXML、3 シート） | I/O |
 | `RedmineClient` | Redmine REST API 呼び出し（プロジェクト/チケット取得、time_entries 送信） | I/O |
 | `ProjectRepository` | projects.json の読み書き（未存在時デフォルト生成） | I/O |
 | `AppConfigLoader` | config.json の読み込み（壊れてもデフォルトで継続） | I/O |
 | `JsonLinesStorage` | JSONL 永続化（IStorageService 実装） | I/O |
-| `RecoveryService` | 起動時リカバリ・業務日跨ぎ処理の制御 | 未（将来候補） |
+| `RecoveryService` | 起動時リカバリ・業務日跨ぎ処理の制御 | ✅ fake |
 | `HotKeyManager` | グローバルホットキー（Win32 P/Invoke） | I/O |
 | `IdleMonitor` | アイドル検知（記録し忘れ防止） | I/O |
 | `LoggingSetup` | Serilog 初期化（v1.3.0） | 設定 |
