@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<!-- 本体がWPF型(ICommand等)を公開する。後のViewModelテストで必要になるので今から入れておく -->
+		<UseWPF>true</UseWPF>
+		<!-- MTPランナーは Exe が必須 -->
+		<OutputType>Exe</OutputType>
+		<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+		<IsPackable>false</IsPackable>
+		<IsTestProject>true</IsTestProject>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- v3安定版。MTPランナー(xunit.v3.mtp-v1)を内包 -->
+		<PackageReference Include="xunit.v3" Version="3.2.2" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\WorkLogger.csproj" />
+	</ItemGroup>
+
+</Project>

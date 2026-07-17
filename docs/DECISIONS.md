@@ -1546,3 +1546,150 @@ ImportViewModel.SelectedItem 経由で編集エリアに連動させる。
   → 行ごとに可変数の ComboBox を展開する必要があり複雑すぎる。却下。
 - B案: 親 ViewModel が DrillLevels を1個持ち選択行で再構築
   → 行切り替えのたびに選択状態の退避/復元が必要でかえって複雑。却下。
+
+
+  ---
+  ---
+## ADR-0017: xUnit v3 テストプロジェクト導入、本体はリポジトリ直下のまま暫定運用
+
+- Status: ✅ Accepted
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+v1.3.0 の品質向上パックとして単体テストを導入する。本体 csproj が
+リポジトリ直下 (C:\csharp\WorkLogger\WorkLogger.csproj) にあるため、
+SDK 形式のビルドが兄弟フォルダ WorkLogger.Tests\ を本体のコンパイル対象に
+巻き込み、CS0579 (属性重複) が多発した。加えて VS2026 + .NET10 では
+xunit.runner.visualstudio(3.1.5) が Catastrophic failure を起こし
+TestExplorer からテストが実行できない既知問題がある。
+
+### 決定 (Decision)
+- テストは xUnit v3 (3.2.2) を採用。VSTest アダプタは入れず、
+  MTP ランナー (global.json の runner 指定 + UseMicrosoftTestingPlatformRunner)
+  で実行する。
+- 本体 csproj に DefaultItemExcludes で WorkLogger.Tests\** を除外し、
+  巻き込みを回避する。
+- 理想の src/ tests/ 分離は本コミットでは行わず、独立リファクタとして先送り。
+- 依存ありサービスのテストは Moq 等を入れず手書き fake で行う (KISS)。
+
+### 結果 (Consequences)
+- net10.0-windows で本体を参照するテストがビルド・実行可能に (計60本 green)。
+- VS2026 の TestExplorer 不具合を回避。dotnet test / dotnet run は確実に動作。
+- 「本体がリポジトリ直下」という構造負債は残存。将来 src/tests 分離を
+  検討 (git 履歴・全パス・IDE 設定に影響するため単独で実施)。
+
+### 代替案 (Alternatives)
+- xunit.runner.visualstudio を入れて従来どおり VSTest で動かす
+  → VS2026+.NET10 で Catastrophic failure。却下。
+- テストを別リポジトリに分離
+  → 本体参照・同時ビルドが煩雑。オーバーキル。却下。
+- 今すぐ src/ tests/ 構成へ移行
+  → 全パス・git 履歴・IDE 設定が動き事故リスク大。テスト導入とは分離。先送り。
+
+---
+## ADR-0018: 時刻の逆転 (start > end) を検証しない (現状仕様の追認)
+
+- Status: ✅ Accepted (現状追認)
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+ImportParser は開始・終了時刻がパースできれば時系列の妥当性を問わず
+レコード化する。TimeEntryAggregator も負の Duration をそのまま合算し、
+グループ合計が 0 以下になると Hours > 0 フィルタでグループごと消える。
+テスト作成時にこの挙動を発見した。
+
+### 決定 (Decision)
+現時点ではバリデーションを追加しない。単体テストで現状挙動を
+「現状仕様」として固定する (負値がそのまま通る/消えることを assert)。
+将来バリデーションを入れる場合は「どの層の責務か」
+(Parser / ViewModel / Aggregator) を先に決めてから実装する。
+
+### 結果 (Consequences)
+- 異常データ (開始>終了) が静かに通過、または合計相殺で消える可能性が残る。
+- テストが存在するため、将来仕様を変える際に挙動変化が即検知できる。
+- 実データで問題が顕在化した時点で再検討する。
+
+### 代替案 (Alternatives)
+- ImportParser で弾く → 取り込み時点で気づけるが、Parser の責務が肥大。保留。
+- Aggregator で弾く → 集計直前で防げるが、原因データが残り続ける。保留。
+
+---
+## ADR-0019: BusinessDayCalculator は壁時計時刻で判定する (オフセット暗黙契約の追認)
+
+- Status: ✅ Accepted (現状追認)
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+CalcCurrentBusinessDate は now.Hour < cutoffHour で業務日を判定するが、
+DateTimeOffset のオフセットを考慮しない。このため同一の瞬間でも、
+渡す DateTimeOffset のオフセットが異なると業務日が変わる
+(例: 同一瞬間の +09:00 と UTC で結果が食い違う)。呼び出し側が
+常に JST(+09:00) で渡すという暗黙契約に依存している。
+
+### 決定 (Decision)
+現状維持。実運用では常に JST で時刻を生成・受け渡すため実害はない。
+単体テストで暗黙契約と現状挙動を固定する。将来、関数内で .ToOffset(JST)
+を噛ませる、または引数型を見直して契約を型で明示する余地を残す。
+
+### 結果 (Consequences)
+- 契約が型シグネチャに現れない気持ち悪さは残るが、実害なし。
+- テストがあるため、将来オフセット考慮に変更した際の影響を検知できる。
+
+### 代替案 (Alternatives)
+- 関数内で now.ToOffset(JST) に正規化 → 契約は明示化されるが、
+  UTC で運用したい将来ケースを縛る。今は不要 (YAGNI)。保留。
+
+---
+## ADR-0020: TimeEntryAggregator は IsBackground を集計除外しない (現状仕様の追認)
+
+- Status: ✅ Accepted (現状追認)
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+AggregateAsync の対象絞り込み条件は Type==Work / EndTime あり /
+RedmineIssueId あり / 未同期 の4つで、IsBackground (並行作業フラグ) を
+条件にしていない。このため背景タスクも条件を満たせば合算され、
+同一時間帯の並行作業が Redmine 投入時間として二重計上され得る。
+
+### 決定 (Decision)
+現状維持。単体テストで「背景タスクも合算対象になる」ことを現状仕様として
+固定する。除外すべきか否かは「背景タスクを Redmine に載せる運用か」に
+依存するため、運用ルール確定後に判断する。
+
+### 結果 (Consequences)
+- 並行作業を本格運用し始めると、投入工数が実作業時間を超えて膨らむリスク。
+- 運用ルールと合わせて要監視。除外に切り替える場合は Where 条件へ1行追加で済む。
+
+### 代替案 (Alternatives)
+- 今すぐ IsBackground を除外条件に追加 → 運用が未確定なため時期尚早。保留。
+- 背景タスクを別 ActivityId で送る → 運用設計が必要。将来検討。
+
+---
+## ADR-0021: 集計時間の丸めは Math.Round 既定 (銀行丸め / ToEven) を採用
+
+- Status: ✅ Accepted (現状追認)
+- Date: 2026-07-17
+- Version: v1.3.0
+
+### 文脈 (Context)
+Hours は Math.Round(Σ Duration.TotalHours, 2) で算出する。.NET の
+Math.Round 既定は MidpointRounding.ToEven (銀行丸め) のため、
+midpoint (例: 0.125h) が偶数側 (0.12) に丸まり、直感的な四捨五入
+(0.13) と食い違う。テスト作成時に確認した。
+
+### 決定 (Decision)
+現状維持。金額ではなく作業時間の丸めであり、Redmine 側でも丸めが
+入るため実害は軽微。単体テストで銀行丸めの挙動を固定する。
+必要になれば MidpointRounding.AwayFromZero に変更する。
+
+### 結果 (Consequences)
+- 端数がわずかに直感とズレ得るが、実務上は許容範囲。
+- 変更が必要になっても Math.Round に第3引数を足すだけで対応可能。
+
+### 代替案 (Alternatives)
+- AwayFromZero (一般的な四捨五入) を採用 → より直感的だが、現状で
+  実害がなく変更理由が弱い。必要時に切替。保留。

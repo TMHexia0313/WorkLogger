@@ -4134,3 +4134,24 @@ ContextMenu 経由で MessageBox を出すと一瞬で消える:
   呼び出し側への波及を必ず確認する。
 - **OnIsDuplicateChanged の追加**: 旧版は DuplicateMark の変更通知が抜けていた
   (気持ち悪いを放置しない)。移植のついでに潜在バグも掃除した。
+
+---
+## v1.3.0 – テスト基盤導入 (2026-07-17)
+
+### やったこと
+- xUnit v3 (3.2.2) + MTP ランナーで WorkLogger.Tests を新設 (net10.0-windows)
+- 純粋ロジック4種に安全網を構築 (計60テスト、警告0):
+  TicketHierarchy / ImportParser / BusinessDayCalculator / TimeEntryAggregator
+- 依存ありサービス (TimeEntryAggregator) は手書き fake でテスト。Moq 等は不採用 (KISS)
+
+### 学び
+- VS2026+.NET10 で xunit.runner.visualstudio(3.1.5) は Catastrophic failure。
+  MTP ランナー (global.json + UseMicrosoftTestingPlatformRunner) で回避。
+- dotnet new xunit3 は既定 net8.0 を吐く → 本体 net10.0-windows を参照できず
+  名前空間が丸ごと消える。TFM 合わせは必須。
+- 本体がリポジトリ直下だとテストフォルダを巻き込む (CS0579)
+  → DefaultItemExcludes で除外。
+- テストは「バグ発見」だけでなく「現状仕様の明文化」に効く。
+  start>end 未検証 / オフセット暗黙契約 / IsBackground 二重計上 / 銀行丸め
+  の4つを炙り出し ADR-0018〜0021 に記録。
+- xUnit1051 警告は TestContext.Current.CancellationToken を渡して解消。
