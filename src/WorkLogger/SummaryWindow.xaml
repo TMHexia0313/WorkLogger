@@ -4,15 +4,18 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:WorkLogger"
+        xmlns:conv="clr-namespace:WorkLogger.Converters"
         mc:Ignorable="d"
         Title="稼働時間集計"
-        Height="600"
-        Width="700"
-        MinHeight="500"
-        MinWidth="600"
+        Height="600" Width="700" MinHeight="500" MinWidth="600"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
+    <Window.Resources>
+        <conv:RatioToTextConverter x:Key="RatioToTextConverter" />
+        <conv:MinutesToHoursConverter x:Key="MinutesToHoursConverter" />
+        <conv:MonthComparisonToTextConverter x:Key="MonthComparisonToTextConverter" />
+    </Window.Resources>
 
     <Grid Margin="15">
         <Grid.RowDefinitions>
@@ -21,50 +24,26 @@
             <RowDefinition Height="Auto" />
             <!-- Row 1: サマリ -->
             <RowDefinition Height="*" />
-            <!-- Row 2: プロジェクト DataGrid -->
+            <!-- Row 2: TabControl -->
             <RowDefinition Height="Auto" />
-            <!-- Row 3: 選択プロジェクトのラベル -->
-            <RowDefinition Height="Auto" />
-            <!-- Row 4: 作業分類 DataGrid -->
-            <RowDefinition Height="Auto" />
-            <!-- Row 5: 閉じるボタン -->
+            <!-- Row 3: ボタン -->
         </Grid.RowDefinitions>
 
         <!-- Row 0: 期間選択 -->
-        <StackPanel Grid.Row="0"
-                Orientation="Horizontal"
-                Margin="0,0,0,10">
-            <TextBlock Text="期間:"
-                   FontWeight="Bold"
-                   VerticalAlignment="Center"
-                   Margin="0,0,10,0" />
-            <DatePicker Width="130"
-                    VerticalAlignment="Center"
-                    SelectedDateFormat="Short"
-                    SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
-                    Margin="0,0,15,0" />
-            <Button Content="前月"
-                Width="70"
-                Height="28"
-                Margin="0,0,5,0"
-                Command="{Binding GoToPreviousMonthCommand}" />
-            <Button Content="今月"
-                Width="70"
-                Height="28"
-                Margin="0,0,5,0"
-                Command="{Binding GoToCurrentMonthCommand}" />
-            <Button Content="次月"
-                Width="70"
-                Height="28"
-                Command="{Binding GoToNextMonthCommand}" />
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+            <TextBlock Text="期間:" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <DatePicker Width="130" VerticalAlignment="Center" SelectedDateFormat="Short"
+                        SelectedDate="{Binding SelectedDate, Mode=TwoWay}" Margin="0,0,15,0" />
+            <Button Content="前月" Width="70" Height="28" Margin="0,0,5,0"
+                    Command="{Binding GoToPreviousMonthCommand}" />
+            <Button Content="今月" Width="70" Height="28" Margin="0,0,5,0"
+                    Command="{Binding GoToCurrentMonthCommand}" />
+            <Button Content="次月" Width="70" Height="28"
+                    Command="{Binding GoToNextMonthCommand}" />
         </StackPanel>
 
-        <!-- Row 1: サマリ -->
-        <GroupBox Grid.Row="1"
-              Header="サマリ"
-              Margin="0,0,0,10"
-              Padding="10">
-
+        <!-- Row 1: サマリ (月次総計・共通) -->
+        <GroupBox Grid.Row="1" Header="サマリ" Margin="0,0,0,10" Padding="10">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                     <TextBlock Text="作業時間合計:" Width="150" FontWeight="Bold" />
@@ -81,130 +60,188 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="業務中の空白時間:" Width="150" Foreground="Gray" />
-                    <TextBlock Text="{Binding CurrentSummary.GapHours, Mode=OneWay, StringFormat={}{0:F1}h, FallbackValue=0.0h}"
-                   Foreground="Gray" />
+                    <TextBlock Text="{Binding CurrentSummary.GapHours, Mode=OneWay, StringFormat={}{0:F1}h, FallbackValue=0.0h}" Foreground="Gray" />
                 </StackPanel>
             </StackPanel>
-
         </GroupBox>
 
-        <!-- Row 2: プロジェクト別 DataGrid -->
-        <GroupBox Grid.Row="2"
-              Header="プロジェクト別 (クリックで内訳を表示)"
-              Margin="0,0,0,10"
-              Padding="10">
-            <DataGrid ItemsSource="{Binding ProjectSummaries}"
-                  SelectedItem="{Binding SelectedProjectSummary}"
-                  AutoGenerateColumns="False"
-                  CanUserAddRows="False"
-                  CanUserDeleteRows="False"
-                  IsReadOnly="True"
-                  SelectionMode="Single"
-                  HeadersVisibility="Column"
-                  GridLinesVisibility="Horizontal"
-                  AlternatingRowBackground="#F5F5F5">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="プロジェクト"
-                                    Binding="{Binding ProjectDisplayName}"
-                                    Width="*" />
-                    <DataGridTextColumn Header="時間 (h)"
-                                    Binding="{Binding TotalHours, StringFormat=F2}"
-                                    Width="100">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="HorizontalAlignment" Value="Right" />
-                                <Setter Property="Margin" Value="0,0,10,0" />
-                            </Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="件数"
-                                    Binding="{Binding EntryCount}"
-                                    Width="80">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="HorizontalAlignment" Value="Right" />
-                                <Setter Property="Margin" Value="0,0,10,0" />
-                            </Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                </DataGrid.Columns>
-            </DataGrid>
-        </GroupBox>
+        <!-- Row 2: TabControl (月次集計 / 週次 / 前月比) -->
+        <TabControl Grid.Row="2" Margin="0,0,0,10">
 
-        <!-- Row 3: 選択プロジェクトのラベル -->
-        <TextBlock Grid.Row="3"
-               FontWeight="Bold"
-               Margin="0,0,0,5">
-        <Run Text="作業分類別" />
-        <Run Text=" - " />
-        <Run Text="{Binding SelectedProjectSummary.ProjectDisplayName, FallbackValue='(プロジェクトを選択してください)'}" />
-        </TextBlock>
+            <!-- ① 月次集計 (既存の2つの DataGrid を収容) -->
+            <TabItem Header="月次集計">
+                <Grid Margin="5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-        <!-- Row 4: 作業分類 DataGrid -->
-        <DataGrid Grid.Row="4"
-              ItemsSource="{Binding SelectedProjectActivities}"
-              Height="150"
-              AutoGenerateColumns="False"
-              CanUserAddRows="False"
-              CanUserDeleteRows="False"
-              IsReadOnly="True"
-              HeadersVisibility="Column"
-              GridLinesVisibility="Horizontal"
-              AlternatingRowBackground="#F5F5F5"
-              Margin="0,0,0,10">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="作業分類"
-                                Binding="{Binding ActivityCategory}"
-                                Width="*" />
-                <DataGridTextColumn Header="時間 (h)"
-                                Binding="{Binding TotalHours, StringFormat=F2}"
-                                Width="100">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="HorizontalAlignment" Value="Right" />
-                            <Setter Property="Margin" Value="0,0,10,0" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="件数"
-                                Binding="{Binding EntryCount}"
-                                Width="80">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="HorizontalAlignment" Value="Right" />
-                            <Setter Property="Margin" Value="0,0,10,0" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-            </DataGrid.Columns>
-        </DataGrid>
+                    <!-- プロジェクト別 -->
+                    <GroupBox Grid.Row="0" Header="プロジェクト別 (クリックで内訳を表示)" Margin="0,0,0,10" Padding="10">
+                        <DataGrid ItemsSource="{Binding ProjectSummaries}"
+                                  SelectedItem="{Binding SelectedProjectSummary}"
+                                  AutoGenerateColumns="False" CanUserAddRows="False"
+                                  CanUserDeleteRows="False" IsReadOnly="True"
+                                  SelectionMode="Single" HeadersVisibility="Column"
+                                  GridLinesVisibility="Horizontal" AlternatingRowBackground="#F5F5F5">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="プロジェクト" Binding="{Binding ProjectDisplayName}" Width="*" />
+                                <DataGridTextColumn Header="時間 (h)" Binding="{Binding TotalHours, StringFormat=F2}" Width="100">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="Margin" Value="0,0,10,0" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="件数" Binding="{Binding EntryCount}" Width="80">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="Margin" Value="0,0,10,0" />
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </GroupBox>
 
-        <!-- Row 5: エクスポートボタン + 閉じるボタン -->
-        <StackPanel Grid.Row="5"
-                Orientation="Horizontal"
-                HorizontalAlignment="Right">
-            <Button Width="150"
-                Height="30"
-                Margin="0,0,10,0"
-                Command="{Binding ExportExcelCommand}">
+                    <!-- 選択プロジェクトのラベル -->
+                    <TextBlock Grid.Row="1" FontWeight="Bold" Margin="0,0,0,5">
+                        <Run Text="作業分類別" />
+                        <Run Text=" - " />
+                        <Run Text="{Binding SelectedProjectSummary.ProjectDisplayName, FallbackValue='(プロジェクトを選択してください)'}" />
+                    </TextBlock>
+
+                    <!-- 作業分類 -->
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding SelectedProjectActivities}"
+                              Height="150" AutoGenerateColumns="False" CanUserAddRows="False"
+                              CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal" AlternatingRowBackground="#F5F5F5">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="作業分類" Binding="{Binding ActivityCategory}" Width="*" />
+                            <DataGridTextColumn Header="時間 (h)" Binding="{Binding TotalHours, StringFormat=F2}" Width="100">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="件数" Binding="{Binding EntryCount}" Width="80">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- ② 週次 -->
+            <TabItem Header="週次">
+                <DataGrid ItemsSource="{Binding WeeklySummaries}" Margin="5"
+                          AutoGenerateColumns="False" CanUserAddRows="False"
+                          CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal" AlternatingRowBackground="#F5F5F5">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="週" Binding="{Binding WeekOfMonth, StringFormat='第{0}週'}" Width="80" />
+                        <DataGridTextColumn Header="開始(月)" Binding="{Binding WeekStart, StringFormat='yyyy/MM/dd'}" Width="110" />
+                        <DataGridTextColumn Header="終了(日)" Binding="{Binding WeekEnd, StringFormat='yyyy/MM/dd'}" Width="110" />
+                        <DataGridTextColumn Header="作業時間" Binding="{Binding TotalWorkHours, StringFormat='{}{0:F1} h'}" Width="*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                    <Setter Property="Margin" Value="0,0,10,0" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="件数" Binding="{Binding EntryCount}" Width="80">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Right" />
+                                    <Setter Property="Margin" Value="0,0,10,0" />
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+
+            <!-- ③ 前月比 -->
+            <TabItem Header="前月比">
+                <Grid Margin="5">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 総計 -->
+                    <Border Grid.Row="0" Background="#EEF3FB" Padding="8" Margin="0,0,0,8" CornerRadius="3">
+                        <TextBlock FontWeight="Bold"
+                                   Text="{Binding TotalComparison, Converter={StaticResource MonthComparisonToTextConverter}, FallbackValue='(集計してください)'}" />
+                    </Border>
+
+                    <!-- プロジェクト別 -->
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding ProjectComparisons}"
+                              AutoGenerateColumns="False" CanUserAddRows="False"
+                              CanUserDeleteRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal" AlternatingRowBackground="#F5F5F5">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="プロジェクト" Binding="{Binding Label}" Width="*" />
+                            <DataGridTextColumn Header="当月" Binding="{Binding CurrentMinutes, Converter={StaticResource MinutesToHoursConverter}}" Width="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="前月" Binding="{Binding PreviousMinutes, Converter={StaticResource MinutesToHoursConverter}}" Width="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="差分" Binding="{Binding DiffHours, StringFormat='{}{0:+0.0;-0.0;0.0} h'}" Width="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="前月比" Binding="{Binding ., Converter={StaticResource RatioToTextConverter}}" Width="110">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                        <Setter Property="Margin" Value="0,0,10,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Row 3: エクスポート + 閉じる -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Width="150" Height="30" Margin="0,0,10,0" Command="{Binding ExportExcelCommand}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE9F9;"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="14"
-                           Foreground="DarkGreen"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0" />
-                    <TextBlock Text="Excel エクスポート"
-                           VerticalAlignment="Center" />
+                    <TextBlock Text="&#xE9F9;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                               Foreground="DarkGreen" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Excel エクスポート" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button Content="閉じる"
-                Width="100"
-                Height="30"
-                IsDefault="True"
-                IsCancel="True"
-                Click="CloseButton_Click" />
+            <Button Content="閉じる" Width="100" Height="30" IsDefault="True" IsCancel="True"
+                    Click="CloseButton_Click" />
         </StackPanel>
-
     </Grid>
 </Window>

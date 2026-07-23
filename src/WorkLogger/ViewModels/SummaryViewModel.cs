@@ -60,6 +60,19 @@ public partial class SummaryViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<ProjectSummary> ProjectSummaries { get; } = new();
 
+    // ─── 週次ビュー (ADR-0043) ───
+    public ObservableCollection<WeeklySummary> WeeklySummaries { get; } = new();
+
+    // ─── 前月比 (ADR-0043) ───
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasComparison))]
+    private MonthComparison? _totalComparison;
+
+    public ObservableCollection<MonthComparison> ProjectComparisons { get; } = new();
+
+    /// <summary>前月比が算出済みか。</summary>
+    public bool HasComparison => TotalComparison is not null;
+
     // ─── マスター・ディテール (Phase 2.3-3 の応用) ───
 
     /// <summary>
@@ -130,6 +143,17 @@ public partial class SummaryViewModel : ObservableObject
 
         // 選択解除 (マスター・ディテールをリセット)
         SelectedProjectSummary = null;
+
+        // ─── 週次ビュー (ADR-0043) ───
+        var weeks = await _summaryService.SummarizeWeeklyAsync(year, month);
+        WeeklySummaries.Clear();
+        foreach (var w in weeks) WeeklySummaries.Add(w);
+
+        // ─── 前月比 (ADR-0043) ───
+        var comparison = await _summaryService.CompareWithPreviousMonthAsync(year, month);
+        TotalComparison = comparison.Total;
+        ProjectComparisons.Clear();
+        foreach (var c in comparison.ByProject) ProjectComparisons.Add(c);
     }
 
     /// <summary>前月へ移動して再集計。</summary>
