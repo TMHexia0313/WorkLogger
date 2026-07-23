@@ -24,4 +24,12 @@ public interface ISummaryService
         DateTimeOffset from,
         DateTimeOffset to,
         CancellationToken cancellationToken = default);
+    /// <summary>指定月を週次 (月曜始まり・第N週) に集計する (ADR-0043)。</summary>
+    Task<IReadOnlyList<WeeklySummary>> SummarizeWeeklyAsync(
+        int year, int month, CancellationToken cancellationToken = default);
+
+    /// <summary>指定月と前月(暦月)を比較する (総計＋プロジェクト別)。</summary>
+    Task<MonthComparisonResult> CompareWithPreviousMonthAsync(
+        int year, int month, CancellationToken cancellationToken = default);
+
 }

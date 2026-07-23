@@ -64,6 +64,56 @@ public class SummaryService : ISummaryService
         );
     }
 
+    public async Task<IReadOnlyList<WeeklySummary>> SummarizeWeeklyAsync(
+    int year, int month, CancellationToken cancellationToken = default)
+    {
+        var from = new DateTimeOffset(year, month, 1, 0, 0, 0, JstOffset);
+        var to = from.AddMonths(1).AddSeconds(-1);
+
+        var entries = await LoadEntriesInPeriodAsync(from, to, cancellationToken);
+        var work = entries.Where(e => e.Type == EntryType.Work && e.EndTime is not null);
+
+        // 週(月曜始まり)でグルーピング → 判断は純粋関数へ委譲
+        var weeks = work
+            .GroupBy(e => WeekOfMonthCalculator.MondayOf(e.BusinessDate))
+            .Select(g =>
+            {
+                var monday = g.Key;
+                return new WeeklySummary(
+                    WeekOfMonth: WeekOfMonthCalculator.WeekOfMonth(g.First().BusinessDate),
+                    WeekStart: monday,
+                    WeekEnd: monday.AddDays(6),
+                    TotalWorkMinutes: g.Sum(CalcDurationMinutes),
+                    EntryCount: g.Count());
+            })
+            .OrderBy(w => w.WeekStart)
+            .ToList();
+
+        return weeks;
+    }
+
+    public async Task<MonthComparisonResult> CompareWithPreviousMonthAsync(
+        int year, int month, CancellationToken cancellationToken = default)
+    {
+        // 既存の月次集計を「当月」「前月(暦月)」の2回呼ぶだけ (再利用)
+        var cur = await SummarizeMonthAsync(year, month, cancellationToken);
+        var prevDate = new DateOnly(year, month, 1).AddMonths(-1);
+        var prev = await SummarizeMonthAsync(prevDate.Year, prevDate.Month, cancellationToken);
+
+        // 判断(突合・ゼロ除算・並び)は純粋関数へ
+        return MonthComparisonBuilder.Build(cur, prev);
+    }
+
+    // 月指定の薄いラッパ (既存 SummarizeAsync を暦月で呼ぶ)
+    private Task<SummaryResult> SummarizeMonthAsync(int year, int month, CancellationToken ct)
+    {
+        var from = new DateTimeOffset(year, month, 1, 0, 0, 0, JstOffset);
+        var to = from.AddMonths(1).AddSeconds(-1);
+        return SummarizeAsync(from, to, ct);
+    }
+
+    private static readonly TimeSpan JstOffset = TimeSpan.FromHours(9);
+
     /// <summary>
     /// 指定期間の全エントリを読み込む (月次ファイルを跨いで対応)。
     /// </summary>
