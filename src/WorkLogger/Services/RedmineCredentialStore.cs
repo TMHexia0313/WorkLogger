@@ -96,4 +96,39 @@ public class RedmineCredentialStore : IRedmineCredentialStore
             File.Delete(_filePath);
         }
     }
+
+    /// <summary>
+    /// 旧形式(URL+APIキー)の dat から URL を取り出し、dat を APIキーのみへ書き直す (ADR-0042)。
+    /// 既にキーのみ / 未保存なら null。冪等。
+    /// </summary>
+    public async Task<string?> MigrateToKeyOnlyAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(_filePath)) return null;   // 未保存 = 移行不要
+        try
+        {
+            var encrypted = await File.ReadAllBytesAsync(_filePath, cancellationToken);
+            var plainBytes = ProtectedData.Unprotect(
+                encrypted, Entropy, DataProtectionScope.CurrentUser);
+
+            // 旧 record は URL+キーを丸ごと JSON 化しているため、新 record で
+            // デシリアライズすると URL が失われる。生 JSON から直接読む。
+            using var doc = JsonDocument.Parse(plainBytes);
+            var root = doc.RootElement;
+
+            // 旧形式のみ BaseUrl を持つ。無ければ既にキーのみ = 移行不要。
+            if (!root.TryGetProperty("BaseUrl", out var urlProp)) return null;
+            var url = urlProp.GetString();
+            if (string.IsNullOrWhiteSpace(url)) return null;
+
+            var apiKey = root.TryGetProperty("ApiKey", out var keyProp)
+                ? keyProp.GetString() ?? ""
+                : "";
+
+            // dat を APIキーのみで書き直す (新 record)
+            await SaveAsync(new RedmineCredential(apiKey), cancellationToken);
+            return url;
+        }
+        catch (CryptographicException) { return null; }  // 別ユーザー/別PC 等
+        catch (JsonException) { return null; }            // 想定外フォーマット
+    }
 }

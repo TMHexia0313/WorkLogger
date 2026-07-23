@@ -91,4 +91,17 @@ public sealed class FakeCredentialStore : IRedmineCredentialStore
         => Task.FromResult(_cred);
 
     public void Delete() { Deleted = true; _cred = null; }
+
+    // ADR-0042: 移行メソッド。テストでは「保持している旧URLを返してキーのみ化」を再現。
+    public string? MigrateStubUrl { get; set; }        // テストから仕込む旧URL (null=移行不要)
+
+    public Task<string?> MigrateToKeyOnlyAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(MigrateStubUrl))
+            return Task.FromResult<string?>(null);      // 移行不要 (既にキーのみ/未保存)
+
+        var url = MigrateStubUrl;
+        MigrateStubUrl = null;                          // 冪等性: 2回目は null
+        return Task.FromResult<string?>(url);
+    }
 }

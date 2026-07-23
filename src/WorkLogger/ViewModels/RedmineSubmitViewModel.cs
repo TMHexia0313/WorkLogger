@@ -17,6 +17,8 @@ public partial class RedmineSubmitViewModel : ObservableObject
     private readonly IStorageService _storage;
     private readonly IRedmineClientFactory _clientFactory;
     private readonly int _defaultActivityId;
+    private readonly string _redmineUrl;
+
     private IReadOnlyList<RedmineActivity> _activityOptions = new List<RedmineActivity>();
 
 
@@ -46,12 +48,14 @@ public partial class RedmineSubmitViewModel : ObservableObject
         TimeEntryAggregator aggregator,
         IStorageService storage,
         IRedmineClientFactory clientFactory,
-        int defaultActivityId)
+        int defaultActivityId,
+        string redmineUrl)
     {
         _credentialStore = credentialStore;
         _aggregator = aggregator;
         _storage = storage;
         _clientFactory = clientFactory;
+        _redmineUrl = redmineUrl;
         _defaultActivityId = defaultActivityId;
     }
 
@@ -74,7 +78,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
             // 作業分類を取得 (未取得なら)
             if (_activityOptions.Count == 0)
             {
-                using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
+                using var client = _clientFactory.Create(_redmineUrl, cred.ApiKey);
                 _activityOptions = await client.GetTimeEntryActivitiesAsync();
             }
 
@@ -136,7 +140,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
         int successCount = 0;
         var errors = new List<string>();
 
-        using var client = _clientFactory.Create(cred.BaseUrl, cred.ApiKey);
+        using var client = _clientFactory.Create(_redmineUrl, cred.ApiKey);
 
         foreach (var item in selected)
         {

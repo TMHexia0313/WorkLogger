@@ -60,7 +60,7 @@ public partial class MainWindow : Window
             // 1. 設定読み込み (config は exe直下/conf に統一、旧位置から移行 ADR-0041)
             var exeDir = AppContext.BaseDirectory;
             var confDir = System.IO.Path.Combine(exeDir, "conf");
-            var configLoader = new AppConfigLoader(exeDir);   // 内部で conf/ を見る & 旧位置移行
+            var configLoader = new AppConfigLoader(exeDir, new RedmineCredentialStore(exeDir));   // 内部で conf/ を見る & 旧位置移行
             _config = await configLoader.LoadAsync();
 
             // DataDirectory を絶対パス化 (logs / current.json 用)
@@ -332,7 +332,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
     var redmineStore = new RedmineCredentialStore();
 
     // Redmine 未設定チェック
-    if (!redmineStore.Exists)
+    if (string.IsNullOrWhiteSpace(_config?.RedmineUrl) || !redmineStore.Exists)
     {
         MessageBox.Show(
             "Redmine 接続情報が未設定です。\n\n" +
@@ -343,7 +343,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
         return;
     }
 
-    var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo, _redmineClientFactory!);
+    var viewModel = new RedmineImportViewModel(redmineStore, _projectRepo, _redmineClientFactory!, _config!.RedmineUrl ?? "");
     var window = new RedmineImportWindow(viewModel)
     {
         Owner = this
@@ -375,7 +375,7 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
         }
 
         var redmineStore = new RedmineCredentialStore();
-        if (!redmineStore.Exists)
+        if (string.IsNullOrWhiteSpace(_config?.RedmineUrl) || !redmineStore.Exists)
         {
             MessageBox.Show(
                 "Redmine 接続情報が未設定です。\n設定画面で設定してください。",
@@ -390,7 +390,8 @@ private async void ShowRedmineImportMenuItem_Click(object sender, RoutedEventArg
             aggregator,
             _storage,
             _redmineClientFactory!,
-            _config.RedmineDefaultActivityId);
+            _config.RedmineDefaultActivityId,
+            _config.RedmineUrl ?? "");
 
         var window = new RedmineSubmitWindow(viewModel)
         {

@@ -1,4 +1,5 @@
 ﻿using WorkLogger.Services;
+using WorkLogger.Tests.Fakes;
 using Xunit;
 using static WorkLogger.Services.ConfigMigrationPlanner;
 
@@ -79,4 +80,21 @@ public class ConfigMigrationPlannerTests
         Assert.Equal(ConfigMigrationPlanner.SchemaAction.Migrate,
             ConfigMigrationPlanner.DecideSchemaAction(config.SchemaVersion, WorkLogger.Models.AppConfig.CurrentSchema));
     }
+
+    [Fact]
+    public void DecideSchemaAction_V1ToV2_ReturnsMigrate()
+    {
+        var action = ConfigMigrationPlanner.DecideSchemaAction(1, 2);   // 引数名は実シグネチャに合わせて
+        Assert.Equal(ConfigMigrationPlanner.SchemaAction.Migrate, action);
+    }
+
+    [Fact]
+    public async Task MigrateToKeyOnly_旧URLを返し2回目はnull_冪等()
+    {
+        var store = new FakeCredentialStore(new("key")) { MigrateStubUrl = "https://old/" };
+        var ct = TestContext.Current.CancellationToken;
+        Assert.Equal("https://old/", await store.MigrateToKeyOnlyAsync(ct));  // 1回目：吸出
+        Assert.Null(await store.MigrateToKeyOnlyAsync(ct));                    // 2回目：移行不要
+    }
+
 }

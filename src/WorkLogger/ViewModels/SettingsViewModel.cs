@@ -140,18 +140,13 @@ public partial class SettingsViewModel : ObservableObject
 
     public async Task LoadRedmineCredentialAsync()
     {
+        // URL は config から (ADR-0042)。無ければ社内デフォルトを表示。
+        RedmineBaseUrl = string.IsNullOrWhiteSpace(_originalConfig.RedmineUrl)
+            ? "https://redmine.example.com/"
+            : _originalConfig.RedmineUrl;
+
         var cred = await _redmineStore.LoadAsync();
-        if (cred is not null)
-        {
-            // 保存済みがあればそれを使う
-            RedmineBaseUrl = cred.BaseUrl;
-            RedmineApiKey = cred.ApiKey;
-        }
-        else
-        {
-            // 未保存 (初回) はデフォルト URL を表示 (社内共通、C 方式)
-            RedmineBaseUrl = "https://redmine.example.com/";
-        }
+        RedmineApiKey = cred?.ApiKey ?? "";
     }
 
     // ─── コマンド ───
@@ -219,40 +214,38 @@ public partial class SettingsViewModel : ObservableObject
         }
 
         // config.json 保存
+        // config.json 保存（_originalConfig を土台に差分だけ上書き）
         try
         {
-            var newConfig = new AppConfig(
-                DataDirectory: _originalConfig.DataDirectory,
-                LogsDirectory: LogsDirectory,
-                BusinessDayCutoffHour: BusinessDayCutoffHour,
-                WarnOnBusinessDayCrossover: WarnOnBusinessDayCrossover,
-                RecentEntriesDisplayCount: RecentEntriesDisplayCount,
-                HotKeyStartTask: HotKeyStartTask,
-                HotKeyStartTaskEnabled: HotKeyStartTaskEnabled,
-                HotKeyEndTask: HotKeyEndTask,
-                HotKeyEndTaskEnabled: HotKeyEndTaskEnabled,
-                HotKeyShowWindow: HotKeyShowWindow,
-                HotKeyShowWindowEnabled: HotKeyShowWindowEnabled,
-                IdleReminderEnabled: IdleReminderEnabled,
-                IdleReminderMinutes: IdleReminderMinutes,
-                IdleReminderMaxCount: IdleReminderMaxCount);
-
+            var newConfig = _originalConfig with
+            {
+                LogsDirectory = LogsDirectory,
+                BusinessDayCutoffHour = BusinessDayCutoffHour,
+                WarnOnBusinessDayCrossover = WarnOnBusinessDayCrossover,
+                RecentEntriesDisplayCount = RecentEntriesDisplayCount,
+                HotKeyStartTask = HotKeyStartTask,
+                HotKeyStartTaskEnabled = HotKeyStartTaskEnabled,
+                HotKeyEndTask = HotKeyEndTask,
+                HotKeyEndTaskEnabled = HotKeyEndTaskEnabled,
+                HotKeyShowWindow = HotKeyShowWindow,
+                HotKeyShowWindowEnabled = HotKeyShowWindowEnabled,
+                IdleReminderEnabled = IdleReminderEnabled,
+                IdleReminderMinutes = IdleReminderMinutes,
+                IdleReminderMaxCount = IdleReminderMaxCount,
+                RedmineUrl = string.IsNullOrWhiteSpace(RedmineBaseUrl)
+                    ? null : RedmineBaseUrl.Trim(),
+            };
             await _configLoader.SaveAsync(newConfig);
 
-            // Redmine 接続情報を暗号化保存 (Phase 6-C)
-            if (!string.IsNullOrWhiteSpace(RedmineBaseUrl) &&
-                !string.IsNullOrWhiteSpace(RedmineApiKey))
+            // APIキーのみ暗号化保存 (ADR-0042)
+            if (!string.IsNullOrWhiteSpace(RedmineApiKey))
             {
-                await _redmineStore.SaveAsync(
-                    new RedmineCredential(RedmineBaseUrl.Trim(), RedmineApiKey.Trim()));
+                await _redmineStore.SaveAsync(new RedmineCredential(RedmineApiKey.Trim()));
             }
 
             RequestShowInfo?.Invoke(
                 "設定を保存しました",
                 "設定を保存しました。\n\n一部の変更 (保存先など) は次回起動時に反映されます。");
-
-
-
             RequestClose?.Invoke(true);
         }
         catch (Exception ex)

@@ -19,6 +19,7 @@ public class AppConfigLoader
 
     private readonly string _newPath;   // conf/config.json (新・正)
     private readonly string _oldPath;   // exe直下/config.json (旧・移行元)
+    private readonly IRedmineCredentialStore? _credentialStore;
     private readonly JsonSerializerOptions _jsonOptions;
 
     public string? LastLoadError { get; private set; }
@@ -27,18 +28,19 @@ public class AppConfigLoader
     /// 基準ディレクトリ。省略時はカレント (exe と同じフォルダ想定)。
     /// 新位置は {baseDir}/conf/config.json、旧位置は {baseDir}/config.json。
     /// </param>
-    public AppConfigLoader(string? configDirectory = null)
+    public AppConfigLoader(string? configDirectory = null, IRedmineCredentialStore? credentialStore = null)
     {
         var baseDir = configDirectory ?? Directory.GetCurrentDirectory();
         _newPath = Path.Combine(baseDir, ConfDirName, ConfigFileName);
         _oldPath = Path.Combine(baseDir, ConfigFileName);
-
+        _credentialStore = credentialStore;
         _jsonOptions = new JsonSerializerOptions
         {
             WriteIndented = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         };
+        _credentialStore = credentialStore;
     }
 
     public async Task<AppConfig> LoadAsync(CancellationToken cancellationToken = default)
@@ -70,7 +72,7 @@ public class AppConfigLoader
 
         if (action == ConfigMigrationPlanner.SchemaAction.Migrate)
         {
-            config = MigrateSchema(config);           // 将来のスキーマ変換フック
+            config = await MigrateSchemaAsync(config, ct);           // 将来のスキーマ変換フック
             await SaveAsync(config, ct);              // 上げた版数を書き戻す
             Log.Information("config スキーマを v{Old}→v{New} へ移行しました。",
                 config.SchemaVersion, AppConfig.CurrentSchema);
@@ -88,7 +90,7 @@ public class AppConfigLoader
     private async Task<AppConfig> MigrateFromOldAsync(CancellationToken ct)
     {
         var config = await ReadOrNullAsync(_oldPath, ct) ?? AppConfig.CreateDefault();
-        config = MigrateSchema(config);               // SchemaVersion を現行へ
+        config = await MigrateSchemaAsync(config, ct);               // SchemaVersion を現行へ
         await SaveAsync(config, ct);                  // 新位置 conf/ に書く
         Log.Information(
             "旧 config ({Old}) を検出し、新位置 ({New}) へ移行しました。" +
@@ -108,11 +110,32 @@ public class AppConfigLoader
         return defaults;
     }
 
-    /// <summary>スキーマを現行へ引き上げる。今は版数の付与のみ (0→1)。</summary>
-    private static AppConfig MigrateSchema(AppConfig config)
-        => config.SchemaVersion == AppConfig.CurrentSchema
-            ? config
-            : config with { SchemaVersion = AppConfig.CurrentSchema };
+    /// <summary>スキーマを現行へ段階的に引き上げる (0→1→2)。</summary>
+    private async Task<AppConfig> MigrateSchemaAsync(AppConfig config, CancellationToken ct)
+    {
+        if (config.SchemaVersion == AppConfig.CurrentSchema)
+            return config;
+
+        // 0→1: 版数付与のみ (従来の暗黙移行。実データ変換なし / ADR-0041)
+
+        // 1→2: redmine.dat の URL を config へ吸い出す (ADR-0042)
+        if (config.SchemaVersion < 2)
+            config = await MigrateRedmineUrlAsync(config, ct);
+
+        return config with { SchemaVersion = AppConfig.CurrentSchema };
+    }
+
+    /// <summary>旧 dat の URL を config.RedmineUrl へ移し、dat をキーのみへ縮小する。</summary>
+    private async Task<AppConfig> MigrateRedmineUrlAsync(AppConfig config, CancellationToken ct)
+    {
+        if (_credentialStore is null || !_credentialStore.Exists) return config;  // 新規/移行用途外
+
+        var url = await _credentialStore.MigrateToKeyOnlyAsync(ct);
+        if (string.IsNullOrWhiteSpace(url)) return config;                        // 移行不要
+
+        Log.Information("redmine.dat から Redmine URL を config へ移行しました (ADR-0042)。");
+        return config with { RedmineUrl = url };
+    }
 
     /// <summary>指定パスから読む。壊れていれば LastLoadError を立てて null。</summary>
     private async Task<AppConfig?> ReadOrNullAsync(string path, CancellationToken ct)

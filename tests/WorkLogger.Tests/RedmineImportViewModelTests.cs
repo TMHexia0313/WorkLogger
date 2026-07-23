@@ -21,7 +21,7 @@ public class RedmineImportViewModelTests
         { Saved = projects.ToList(); return Task.CompletedTask; }
     }
 
-    private static readonly RedmineCredential Cred = new("https://x/", "key");
+    private static readonly RedmineCredential Cred = new("key");
 
     [Fact]
     public async Task Fetch_成功_AllProjectsに反映される()
@@ -37,7 +37,8 @@ public class RedmineImportViewModelTests
         var vm = new RedmineImportViewModel(
             new FakeCredentialStore(Cred),
             new FakeProjectRepo(),
-            new FakeRedmineClientFactory(client));
+            new FakeRedmineClientFactory(client),
+            "https://x/");
 
         await vm.FetchCommand.ExecuteAsync(null);
 
@@ -53,7 +54,8 @@ public class RedmineImportViewModelTests
         var vm = new RedmineImportViewModel(
             new FakeCredentialStore(cred: null),  // 未設定
             new FakeProjectRepo(),
-            factory);
+            factory,
+            "https://x/");
         vm.RequestShowError += (t, m) => errorTitle = t;
 
         await vm.FetchCommand.ExecuteAsync(null);
@@ -68,7 +70,8 @@ public class RedmineImportViewModelTests
         var vm = new RedmineImportViewModel(
             new FakeCredentialStore(Cred),
             new FakeProjectRepo(),
-            new FakeRedmineClientFactory());
+            new FakeRedmineClientFactory(),
+            "https://x/");
         string? errorTitle = null;
         vm.RequestShowError += (t, m) => errorTitle = t;
 
