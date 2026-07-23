@@ -59,6 +59,7 @@
 | ADR-0039 | 設定/データのバックアップ・インポート機能を追加 | ✅ Accepted |
 | ADR-0040 | RedmineClient をファクトリ経由で抽象化する | ✅ Accepted |
 | ADR-0041 | config.json の Version 付与と保存場所の conf/ 配下統一 | ✅ Accepted |
+| ADR-0042 | Redmine URL を config へ分離（APIキーのみ暗号化）| ✅ Accepted |
 
 ---
 
@@ -1881,9 +1882,58 @@ LogsMigrationService の哲学 (Move ではなく Copy・元ファイル保持�
 - ZIP 内パスも conf/ へ変更 → 旧バックアップとの互換が崩れ formatVersion を上げる
   必要が生じる。展開先マッピングのみで足りるため却下。
 
-
-
 ---
+## ADR-0042: Redmine URL を config へ分離（APIキーのみ暗号化）
+
+- **状態**: Accepted
+- **日付**: 2026-07-23
+- **関連**: ADR-0040 (IRedmineCredentialStore 抽出), ADR-0041 (conf/統一・SchemaVersion 付与)
+- **対象バージョン**: v1.5.0 (バッチD1)
+
+### 背景 / 課題
+- 現状 `redmine.dat` は **URL + APIキー** を一緒に DPAPI 暗号化して保存している（ADR-0040）。
+- しかし URL は秘密情報ではない（社内 Lychee の URL）。にもかかわらず暗号化ファイル内に
+  閉じ込められているため、**配布時に URL を事前設定（config へ刻む）できない**。
+- 結果、エンドユーザーは URL と APIキーの両方を手入力する必要があり、配布体験が悪い。
+
+### 決定
+1. **責務分離**:
+   - `RedmineUrl` … `conf/config.json` に **平文**で保持。
+   - APIキー … 従来どおり `redmine.dat` に **DPAPI 暗号化**で保持。
+   - `IRedmineCredentialStore`（ADR-0040 で抽出）の責務を「**APIキーのみ**」へ縮小する。
+2. **既存ユーザー移行（方式B: 起動時ワンショット移行）**:
+   - `SchemaVersion` を **1 → 2** へ引き上げる（`CURRENT_SCHEMA = 2`）。
+   - 起動時 `MigrateSchema` の「1→2」変換で:
+     - `redmine.dat` から URL を吸い出し → `config.RedmineUrl` へ移す。
+     - `redmine.dat` は **APIキーのみ**に書き直す。
+   - 移行後は「URL は config、キーは dat」で**状態が一意**になる（二重の真実を作らない）。
+3. **配布シナリオ**:
+   - URL を config に刻んだ状態で配布 → エンドユーザーは **APIキーだけ入力**すれば接続可。
+
+### 却下した代替案
+- **方式A（dat 据え置き・config 優先読み）**: 実装は軽いが、dat 内に URL が残り続け
+  「config と dat のどちらが真か」が曖昧になる。将来の負債化を避けるため却下。
+
+### 影響範囲
+- `Models/AppConfig.cs` … `RedmineUrl` 追加、`CURRENT_SCHEMA = 2`
+- `Services/AppConfigLoader.cs` … `MigrateSchema` に 1→2 変換（dat→config 吸出）を追加
+- `Services/RedmineCredentialStore.cs` / `IRedmineCredentialStore.cs` … APIキーのみに縮小
+- `ViewModels/SettingsViewModel.cs` … URL→config、APIキー→store に振り分け
+- `SettingsWindow` … URL 入力→config 保存、APIキー入力→dat 保存
+- `MainWindow.xaml.cs` … `RedmineClientFactory` 生成時の URL 取得元を config に変更
+
+### 再利用資産
+- ADR-0041 の `ConfigMigrationPlanner.DecideSchemaAction` を 1→2 判定にそのまま使用。
+  変換ロジックを `MigrateSchema` に1本足すだけ。
+- 手書き fake `FakeCredentialStore`（tests/…/Fakes/RedmineFakes.cs）を流用してキーのみ化を検証。
+
+### テスト方針
+- `ConfigMigrationPlannerTests` に **1→2 判定**ケースを追加。
+- 1→2 変換で「dat の URL が config へ移り、dat がキーのみになる」ことをテスト
+  （I/O 境界は fake で分離し、判断部分を純粋関数側で検証）。
+- 手動確認: 旧 dat（URL+キー）を持つ環境で起動 → 移行後に接続できること。
+---
+
 ## 変更履歴
 
 | 日付 | 変更内容 | 著者 |
@@ -1904,6 +1954,6 @@ LogsMigrationService の哲学 (Move ではなく Copy・元ファイル保持�
 
 将来以下の判断が発生する可能性がある。判断時にこの文書に追記する:
 
-- src/ tests/ へのリポジトリ構成分離 (ADR-0034 で先送りした構造負債)
 - SQLite 移行時のデータマイグレーション方式
 - WorkLogger.Core 分離のタイミングと構成---
+
