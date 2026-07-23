@@ -141,9 +141,7 @@ public partial class SettingsViewModel : ObservableObject
     public async Task LoadRedmineCredentialAsync()
     {
         // URL は config から (ADR-0042)。無ければ社内デフォルトを表示。
-        RedmineBaseUrl = string.IsNullOrWhiteSpace(_originalConfig.RedmineUrl)
-            ? "https://redmine.example.com/"
-            : _originalConfig.RedmineUrl;
+        RedmineBaseUrl = _originalConfig.RedmineUrl ?? "";
 
         var cred = await _redmineStore.LoadAsync();
         RedmineApiKey = cred?.ApiKey ?? "";
