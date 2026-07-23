@@ -25,7 +25,7 @@ public class RedmineClient : IRedmineClient
     /// <summary>
     /// <see cref="RedmineClient"/> を初期化する。
     /// </summary>
-    /// <param name="baseUrl">Redmine の URL (例: https://xxx.example.com/)。</param>
+    /// <param name="baseUrl">Redmine の URL (例: https://redmine.example.com/)。</param>
     /// <param name="apiKey">Redmine API アクセスキー。</param>
     public RedmineClient(string baseUrl, string apiKey)
     {
