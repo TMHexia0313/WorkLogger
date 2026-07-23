@@ -295,4 +295,83 @@ public class SummaryServiceTests
         Assert.Equal(90, result.TotalWorkMinutes); // 両日合算
         Assert.Equal(2, result.TotalWorkEntryCount);
     }
+
+    // ══ 週次集計 (ADR-0043) ══
+    [Fact]
+    public async Task 週次_同一週内の複数日が合算され第N週になる()
+    {
+        var storage = new FakeStorage();
+        // 2026-07: 7/6(月)と7/8(水) は同じ第2週
+        storage.Add(Work("proj-1", "開発", 60, date: new DateOnly(2026, 7, 6)));
+        storage.Add(Work("proj-1", "開発", 30, date: new DateOnly(2026, 7, 8)));
+        var sut = CreateSut(storage);
+
+        var weeks = await sut.SummarizeWeeklyAsync(2026, 7, TestContext.Current.CancellationToken);
+
+        var w = Assert.Single(weeks);
+        Assert.Equal(2, w.WeekOfMonth);
+        Assert.Equal(90, w.TotalWorkMinutes);
+        Assert.Equal(new DateOnly(2026, 7, 6), w.WeekStart);
+    }
+
+    [Fact]
+    public async Task 週次_週境界で別の週に分かれる()
+    {
+        var storage = new FakeStorage();
+        storage.Add(Work("proj-1", "開発", 60, date: new DateOnly(2026, 7, 5)));  // 日=第1週
+        storage.Add(Work("proj-1", "開発", 30, date: new DateOnly(2026, 7, 6)));  // 月=第2週
+        var sut = CreateSut(storage);
+
+        var weeks = await sut.SummarizeWeeklyAsync(2026, 7, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, weeks.Count);
+        Assert.Equal(1, weeks[0].WeekOfMonth);   // WeekStart 昇順
+        Assert.Equal(2, weeks[1].WeekOfMonth);
+    }
+
+    [Fact]
+    public async Task 週次_進行中エントリはスキップされる()
+    {
+        var storage = new FakeStorage();
+        storage.Add(Work("proj-1", "開発", 60, date: new DateOnly(2026, 7, 6)));
+        storage.Add(WorkOngoing("proj-1", "開発", date: new DateOnly(2026, 7, 6)));
+        var sut = CreateSut(storage);
+
+        var weeks = await sut.SummarizeWeeklyAsync(2026, 7, TestContext.Current.CancellationToken);
+
+        var w = Assert.Single(weeks);
+        Assert.Equal(60, w.TotalWorkMinutes);   // 進行中は加算されない
+        Assert.Equal(1, w.EntryCount);
+    }
+
+    // ══ 前月比 (ADR-0043) ══
+    [Fact]
+    public async Task 前月比_当月と前月の総計が比較される()
+    {
+        var storage = new FakeStorage();
+        storage.Add(Work("proj-1", "開発", 120, date: new DateOnly(2026, 7, 6)));  // 当月
+        storage.Add(Work("proj-1", "開発", 100, date: new DateOnly(2026, 6, 8)));  // 前月
+        var sut = CreateSut(storage);
+
+        var r = await sut.CompareWithPreviousMonthAsync(2026, 7, TestContext.Current.CancellationToken);
+
+        Assert.Equal(120, r.Total.CurrentMinutes);
+        Assert.Equal(100, r.Total.PreviousMinutes);
+        Assert.Equal(20, r.Total.DiffMinutes);
+    }
+
+    [Fact]
+    public async Task 前月比_当月のみのプロジェクトは新規扱い()
+    {
+        var storage = new FakeStorage();
+        storage.Add(Work("proj-2", "設計", 60, date: new DateOnly(2026, 7, 6)));  // 当月のみ
+        var sut = CreateSut(storage);
+
+        var r = await sut.CompareWithPreviousMonthAsync(2026, 7, TestContext.Current.CancellationToken);
+
+        var b = Assert.Single(r.ByProject);
+        Assert.True(b.IsNewThisMonth);
+        Assert.Null(b.RatioPercent);
+    }
+
 }
