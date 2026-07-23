@@ -25,7 +25,7 @@ public class SettingsViewModelTests
     {
         var vm = Build(new FakeCredentialStore(cred: null), new FakeRedmineClient());
         await vm.LoadRedmineCredentialAsync();
-        Assert.Equal("https://redmine.example.com/", vm.RedmineBaseUrl);
+        Assert.Equal("", vm.RedmineBaseUrl);
         Assert.Equal("", vm.RedmineApiKey);
     }
 
