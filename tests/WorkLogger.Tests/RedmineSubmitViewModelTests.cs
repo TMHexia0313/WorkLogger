@@ -11,7 +11,7 @@ public class RedmineSubmitViewModelTests
 {
     private static readonly TimeSpan Jst = TimeSpan.FromHours(9);
     private static readonly DateOnly D = new(2026, 7, 17);
-    private static readonly RedmineCredential Cred = new("https://x/", "key");
+    private static readonly RedmineCredential Cred = new("key");
 
     // ── 最小 fake (Aggregator に食わせる) ──
     private sealed class FakeStorage : IStorageService
@@ -51,7 +51,7 @@ public class RedmineSubmitViewModelTests
         var aggregator = new TimeEntryAggregator(storage, new FakeProjectRepo());
         factory = new FakeRedmineClientFactory(client);
         return new RedmineSubmitViewModel(
-            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15);
+            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15, redmineUrl: "https://x/");
     }
 
     [Fact]

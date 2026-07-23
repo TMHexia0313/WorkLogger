@@ -9,19 +9,19 @@ namespace WorkLogger.Tests.ViewModels;
 public class SettingsViewModelTests
 {
     private static SettingsViewModel Build(
-        FakeCredentialStore store, FakeRedmineClient client)
+    FakeCredentialStore store, FakeRedmineClient client, AppConfig? config = null)
     {
-        var config = AppConfig.CreateDefault();
+        config ??= AppConfig.CreateDefault();
         return new SettingsViewModel(
             config,
-            new AppConfigLoader(),          // 使わないメソッドは呼ばれない
+            new AppConfigLoader(),
             new LogsMigrationService(),
             store,
             new FakeRedmineClientFactory(client));
     }
 
     [Fact]
-    public async Task LoadRedmineCredential_未保存_デフォルトURLが入る()
+    public async Task LoadRedmineCredential_未設定_デフォルトURLが入る()
     {
         var vm = Build(new FakeCredentialStore(cred: null), new FakeRedmineClient());
         await vm.LoadRedmineCredentialAsync();
@@ -30,12 +30,16 @@ public class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task LoadRedmineCredential_保存済み_その値が入る()
+    public async Task LoadRedmineCredential_保存済み_URLはconfig_キーはstoreから入る()
     {
-        var vm = Build(new FakeCredentialStore(new("https://saved/", "k123")), new FakeRedmineClient());
+        // ADR-0042: URL は config、APIキーは dat(store)
+        var config = AppConfig.CreateDefault() with { RedmineUrl = "https://saved/" };
+        var vm = Build(new FakeCredentialStore(new("k123")), new FakeRedmineClient(), config);
+
         await vm.LoadRedmineCredentialAsync();
-        Assert.Equal("https://saved/", vm.RedmineBaseUrl);
-        Assert.Equal("k123", vm.RedmineApiKey);
+
+        Assert.Equal("https://saved/", vm.RedmineBaseUrl);   // config 由来
+        Assert.Equal("k123", vm.RedmineApiKey);              // store 由来 (キーのみ)
     }
 
     [Fact]
