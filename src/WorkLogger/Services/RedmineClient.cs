@@ -20,6 +20,7 @@ namespace WorkLogger.Services;
 public class RedmineClient : IRedmineClient
 {
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _postClient;
     private bool _disposed;
 
     /// <summary>
@@ -29,13 +30,21 @@ public class RedmineClient : IRedmineClient
     /// <param name="apiKey">Redmine API アクセスキー。</param>
     public RedmineClient(string baseUrl, string apiKey)
     {
-        _httpClient = new HttpClient
+        _httpClient = CreateClient(baseUrl, apiKey, allowRedirects: true);
+        // 307/308 による POST の再実行や、ログイン画面への転送を成功と誤認するのを防ぐ。
+        _postClient = CreateClient(baseUrl, apiKey, allowRedirects: false);
+    }
+
+    private static HttpClient CreateClient(string baseUrl, string apiKey, bool allowRedirects)
+    {
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = allowRedirects })
         {
             BaseAddress = new Uri(baseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
         // API キー認証 (ヘッダ方式)
-        _httpClient.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+        client.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+        return client;
     }
 
     /// <summary>
@@ -119,6 +128,7 @@ public class RedmineClient : IRedmineClient
     {
         if (_disposed) return;
         _httpClient.Dispose();
+        _postClient.Dispose();
         _disposed = true;
         GC.SuppressFinalize(this);
     }
@@ -146,58 +156,43 @@ public class RedmineClient : IRedmineClient
     /// time_entry を Redmine に登録する (Phase 7、書き込み)。
     /// </summary>
     /// <param name="submission">送信対象 (日次×issue_id 合算済み)。</param>
-    /// <returns>成功なら (true, メッセージ)、失敗なら (false, エラー詳細)。</returns>
+    /// <returns>false は登録拒否が確定した場合のみ。結果不明は例外で通知する。</returns>
     public async Task<(bool Success, string Message)> PostTimeEntryAsync(
         TimeEntrySubmission submission,
         CancellationToken cancellationToken = default)
     {
-        try
+        // issue_id を数値に変換
+        if (!int.TryParse(submission.IssueId, out var issueId))
         {
-            // issue_id を数値に変換
-            if (!int.TryParse(submission.IssueId, out var issueId))
+            return (false, $"チケット番号が不正: {submission.IssueId}");
+        }
+
+        // JSON body 構築
+        var body = new TimeEntryPostBody
+        {
+            TimeEntry = new TimeEntryData
             {
-                return (false, $"チケット番号が不正: {submission.IssueId}");
+                IssueId = issueId,
+                Hours = submission.Hours,
+                ActivityId = submission.ActivityId,
+                Comments = submission.Comments,
+                SpentOn = submission.SpentOn.ToString("yyyy-MM-dd")
             }
+        };
 
-            // JSON body 構築
-            var body = new TimeEntryPostBody
-            {
-                TimeEntry = new TimeEntryData
-                {
-                    IssueId = issueId,
-                    Hours = submission.Hours,
-                    ActivityId = submission.ActivityId,
-                    Comments = submission.Comments,
-                    SpentOn = submission.SpentOn.ToString("yyyy-MM-dd")
-                }
-            };
+        // POST 送信
+        using var response = await _postClient.PostAsJsonAsync(
+            "time_entries.json", body, cancellationToken);
 
-            // POST 送信
-            var response = await _httpClient.PostAsJsonAsync(
-                "time_entries.json", body, cancellationToken);
+        var status = (int)response.StatusCode;
+        if (status is 200 or 201 or 204)
+            return (true, $"#{issueId} {submission.SpentOn:MM/dd} {submission.Hours}h 送信成功");
 
-            if (response.IsSuccessStatusCode)
-            {
-                return (true, $"#{issueId} {submission.SpentOn:MM/dd} {submission.Hours}h 送信成功");
-            }
+        // タイムアウトやプロキシの 5xx 等では登録済みの可能性がある。
+        if (status is 400 or 401 or 403 or 404 or 405 or 415 or 422)
+            return (false, $"#{issueId} 登録拒否: HTTP {status} {response.StatusCode}");
 
-            // エラー詳細を取得
-            var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
-            return (false,
-                $"#{issueId} 送信失敗: HTTP {(int)response.StatusCode} {response.StatusCode}\n{errorContent}");
-        }
-        catch (HttpRequestException ex)
-        {
-            return (false, $"#{submission.IssueId} 接続エラー: {ex.Message}");
-        }
-        catch (TaskCanceledException)
-        {
-            return (false, $"#{submission.IssueId} タイムアウト");
-        }
-        catch (Exception ex)
-        {
-            return (false, $"#{submission.IssueId} 予期しないエラー: {ex.GetType().Name}: {ex.Message}");
-        }
+        throw new HttpRequestException($"登録結果不明: HTTP {status}", null, response.StatusCode);
     }
 
     /// <summary>

@@ -252,6 +252,192 @@ public sealed class WorkLoggerRegressionTests : IDisposable
         Assert.Equal(added, Assert.Single(await logs.ReadByBusinessDateAsync(day, ct)));
     }
 
+    private static readonly DateOnly SubmissionDay = new(2026, 7, 17);
+
+    private RedmineSubmitViewModel SubmitScreen(IStorageService storage, FakeRedmineClient client)
+    {
+        client.Activities = [new RedmineActivity { Id = 15, Name = "開発" }];
+        var screen = new RedmineSubmitViewModel(
+            new FakeCredentialStore(new RedmineCredential("dummy")),
+            new TimeEntryAggregator(storage, Projects), storage,
+            new FakeRedmineClientFactory(client), 15, "https://example.invalid/")
+        {
+            FromDate = SubmissionDay.ToDateTime(TimeOnly.MinValue),
+            ToDate = SubmissionDay.ToDateTime(TimeOnly.MinValue)
+        };
+        screen.RequestConfirmSubmit += _ => true;
+        return screen;
+    }
+
+    [Fact]
+    public async Task 送信予定を保存できない場合はPOSTしない()
+    {
+        var storage = new ControlledStorage(Logs) { FailOverwrite = true };
+        var work = Work(SubmissionDay, false);
+        await storage.AppendAsync(work, TestContext.Current.CancellationToken);
+        var client = new FakeRedmineClient();
+        var screen = SubmitScreen(storage, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Single(screen.Items);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Empty(client.PostedSubmissions);
+        Assert.Equal(work, Assert.Single(await Logs.ReadByBusinessDateAsync(SubmissionDay, TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task 登録済みで保存失敗なら再起動後に手動照合して同期を確定できる()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var storage = new ControlledStorage(Logs);
+        await storage.AppendAsync(Work(SubmissionDay, false), ct);
+        var client = new FakeRedmineClient
+        {
+            PostBehavior = _ =>
+            {
+                storage.FailOverwrite = true;
+                return (true, "登録済み");
+            }
+        };
+        var screen = SubmitScreen(storage, client);
+        string? warning = null;
+        screen.RequestShowError += (_, message) => warning = message;
+        await screen.AggregateCommand.ExecuteAsync(null);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Contains("Redmine 登録済み", warning);
+        Assert.Contains("保存に失敗", warning);
+
+        var reopened = SubmitScreen(Logs, client);
+        await reopened.AggregateCommand.ExecuteAsync(null);
+        Assert.Empty(reopened.Items);
+        Assert.Single(reopened.Pending);
+        await reopened.ResolveCommand.ExecuteAsync("registered");
+        Assert.Empty(reopened.Pending);
+        Assert.Single(client.PostedSubmissions);
+        var saved = Assert.Single(await Logs.ReadByBusinessDateAsync(SubmissionDay, ct));
+        Assert.True(saved.SyncedToRedmine);
+        Assert.Null(saved.PendingSubmission);
+    }
+
+    [Fact]
+    public async Task タイムアウト後は再起動しても要確認で未登録の明示確認まで再送できない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Logs.AppendAsync(Work(SubmissionDay, false), ct);
+        await Logs.AppendAsync(Work(SubmissionDay, false), ct);
+        var client = new FakeRedmineClient { PostBehavior = _ => throw new TaskCanceledException() };
+        var screen = SubmitScreen(Logs, client);
+        string? warning = null;
+        screen.RequestShowError += (_, message) => warning = message;
+        await screen.AggregateCommand.ExecuteAsync(null);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Contains("登録結果不明", warning);
+
+        var reopened = SubmitScreen(Logs, client);
+        await reopened.AggregateCommand.ExecuteAsync(null);
+        Assert.Empty(reopened.Items);
+        var pending = Assert.Single(reopened.Pending);
+        Assert.Equal(2, pending.Hours);
+        Assert.Equal("123", pending.IssueId);
+        Assert.Equal(15, pending.ActivityId);
+        Assert.Equal("設計; 設計", pending.Comments);
+        await reopened.SubmitCommand.ExecuteAsync(null);
+        await reopened.ResolveCommand.ExecuteAsync("unregistered");
+        Assert.Single(client.PostedSubmissions);
+        Assert.Empty(reopened.Pending);
+        Assert.Equal(2, Assert.Single(reopened.Items).SourceEntryIds.Count);
+    }
+
+    [Fact]
+    public async Task バッチの一部成功と結果不明を除き登録拒否分だけ再試行できる()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var issue in new[] { "1", "2", "3" })
+            await Logs.AppendAsync(Work(SubmissionDay, false) with { RedmineIssueId = issue }, ct);
+        var client = new FakeRedmineClient
+        {
+            PostBehavior = entry => entry.IssueId switch
+            {
+                "1" => (false, "HTTP 422"),
+                "2" => throw new TimeoutException(),
+                _ => (true, "成功")
+            }
+        };
+        var screen = SubmitScreen(Logs, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Equal("1", Assert.Single(screen.Items).IssueId);
+        Assert.Equal("2", Assert.Single(screen.Pending).IssueId);
+        var saved = await Logs.ReadByBusinessDateAsync(SubmissionDay, ct);
+        Assert.True(saved.Single(e => e.RedmineIssueId == "3").SyncedToRedmine);
+
+        client.PostBehavior = _ => (true, "成功");
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "1", "2", "3", "1" }, client.PostedSubmissions.Select(s => s.IssueId));
+        Assert.Empty(screen.Items);
+        Assert.Equal(2, (await Logs.ReadByBusinessDateAsync(SubmissionDay, ct)).Count(e => e.SyncedToRedmine));
+    }
+
+    [Fact]
+    public async Task 送信処理中の再集計と二重実行を拒否する()
+    {
+        var storage = new ControlledStorage(Logs);
+        var work = Work(SubmissionDay, false);
+        await storage.AppendAsync(work, TestContext.Current.CancellationToken);
+        var client = new FakeRedmineClient();
+        var screen = SubmitScreen(storage, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        storage.DelayedDay = SubmissionDay;
+        storage.Snapshot = [work];
+        var sending = screen.SubmitCommand.ExecuteAsync(null);
+        Assert.False(screen.AggregateCommand.CanExecute(null));
+        Assert.False(screen.SubmitCommand.CanExecute(null));
+        await screen.SubmitCommand.ExecuteAsync(null);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        storage.DelayedDay = null;
+        storage.Release.SetResult(true);
+        await sending;
+        Assert.Single(client.PostedSubmissions);
+        Assert.Empty(screen.Items);
+    }
+
+    [Fact]
+    public async Task 保存中の日付変更は無視して元の業務日に保存する()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var storage = new ControlledStorage(Logs);
+        var edit = new HistoryEditViewModel(storage, []);
+        var date = edit.SelectedDate;
+        var day = DateOnly.FromDateTime(date);
+        await edit.LoadEntriesAsync();
+        edit.AddCommand.Execute(null);
+        storage.DelayedDay = day;
+        var saving = edit.SaveCommand.ExecuteAsync(null);
+        Assert.True(edit.IsSaving);
+        edit.SelectedDate = date.AddDays(-1);
+        storage.Release.SetResult(true);
+        await saving;
+        Assert.Equal(date, edit.SelectedDate);
+        Assert.Single(await Logs.ReadByBusinessDateAsync(day, ct));
+    }
+
+    [Fact]
+    public async Task 集計後に元の時間が編集された場合は古い工数を送信しない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var work = Work(SubmissionDay, false);
+        await logs.AppendAsync(work, ct);
+        var client = new FakeRedmineClient();
+        var screen = SubmitScreen(logs, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Equal(1, Assert.Single(screen.Items).Hours);
+        var edited = work with { EndTime = work.StartTime.AddHours(2) };
+        await logs.OverwriteByBusinessDateAsync(SubmissionDay, [edited], ct);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Empty(client.PostedSubmissions);
+        Assert.Equal(2, Assert.Single(screen.Items).Hours);
+    }
+
     private sealed class ControlledStorage(IStorageService inner) : IStorageService
     {
         public DateOnly? DelayedDay { get; set; }

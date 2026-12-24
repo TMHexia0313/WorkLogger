@@ -28,7 +28,12 @@ public class RedmineSubmitViewModelTests
             => Task.FromResult((IReadOnlyList<WorkEntry>)(_byDate.TryGetValue(d, out var l) ? l : new()));
         public Task AppendAsync(WorkEntry e, CancellationToken ct = default) => throw new NotImplementedException();
         public Task OverwriteByBusinessDateAsync(DateOnly d, IReadOnlyList<WorkEntry> e, CancellationToken ct = default)
-        { OverwrittenDate = d; Overwritten = e.ToList(); return Task.CompletedTask; }
+        {
+            OverwrittenDate = d;
+            Overwritten = e.ToList();
+            _byDate[d] = Overwritten;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeProjectRepo : IProjectRepository

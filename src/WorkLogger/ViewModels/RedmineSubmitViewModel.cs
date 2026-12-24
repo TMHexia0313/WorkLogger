@@ -14,7 +14,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
 {
     private readonly IRedmineCredentialStore _credentialStore;
     private readonly TimeEntryAggregator _aggregator;
-    private readonly IStorageService _storage;
+    private readonly RedmineSubmissionService _sender;
     private readonly IRedmineClientFactory _clientFactory;
     private readonly int _defaultActivityId;
     private readonly string _redmineUrl;
@@ -53,62 +53,103 @@ public partial class RedmineSubmitViewModel : ObservableObject
     {
         _credentialStore = credentialStore;
         _aggregator = aggregator;
-        _storage = storage;
+        _sender = new RedmineSubmissionService(storage);
         _clientFactory = clientFactory;
         _redmineUrl = redmineUrl;
         _defaultActivityId = defaultActivityId;
     }
 
-    // ─── 集計 ───
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AggregateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
+    private bool _isIdle = true;
 
-    [RelayCommand]
-    private async Task AggregateAsync()
+    public ObservableCollection<PendingSubmission> Pending { get; } = new();
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
+    private PendingSubmission? _selectedPending;
+
+    private bool CanResolve() => IsIdle && SelectedPending != null;
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private Task AggregateAsync() => RunAsync(RefreshAsync);
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private Task SubmitAsync() => RunAsync(SubmitSelectedAsync);
+
+    [RelayCommand(CanExecute = nameof(CanResolve))]
+    private Task ResolveAsync(string decision) => RunAsync(async () =>
     {
-        StatusMessage = "集計中...";
+        if (SelectedPending is not { } pending) return;
+        if (decision is not ("registered" or "unregistered")) return;
+        var registered = decision == "registered";
+        var action = registered
+            ? "Redmine に登録済みと確認し、ローカルを送信済みにしますか？"
+            : "Redmine に未登録と確認し、再送候補に戻しますか？\n登録済みの場合は二重計上になります。";
+        if (RequestConfirmSubmit?.Invoke($"{pending}\n\n{action}") != true) return;
 
-        var cred = await _credentialStore.LoadAsync();
-        if (cred is null)
-        {
-            RequestShowError?.Invoke("未設定", "Redmine 接続情報が未設定です。");
-            return;
-        }
+        await _sender.ResolveAsync(pending, registered);
+        await RefreshAsync();
+    });
 
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (!IsIdle) return;
+        IsIdle = false;
         try
         {
-            // 作業分類を取得 (未取得なら)
-            if (_activityOptions.Count == 0)
-            {
-                using var client = _clientFactory.Create(_redmineUrl, cred.ApiKey);
-                _activityOptions = await client.GetTimeEntryActivitiesAsync();
-            }
-
-            // 未同期エントリを集計
-            var from = DateOnly.FromDateTime(FromDate);
-            var to = DateOnly.FromDateTime(ToDate);
-            var submissions = await _aggregator.AggregateAsync(from, to, _defaultActivityId);
-
-            Items.Clear();
-            foreach (var sub in submissions)
-            {
-                Items.Add(new SubmitItemViewModel(sub, _activityOptions, _defaultActivityId));
-            }
-
-            StatusMessage = submissions.Count == 0
-                ? "送信対象の未同期作業はありません。"
-                : $"{submissions.Count} 件の送信対象。作業分類を確認して送信してください。";
+            await action();
         }
         catch (Exception ex)
         {
-            RequestShowError?.Invoke("集計失敗",
-                $"集計に失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
-            StatusMessage = "集計失敗";
+            Items.Clear();
+            StatusMessage = "処理に失敗しました。再集計してください。";
+            RequestShowError?.Invoke("処理失敗", $"{ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            IsIdle = true;
         }
     }
 
-    // ─── 送信 ───
+    private async Task RefreshAsync()
+    {
+        StatusMessage = "集計中...";
+        Items.Clear();
+        Pending.Clear();
+        SelectedPending = null;
+        var from = DateOnly.FromDateTime(FromDate);
+        var to = DateOnly.FromDateTime(ToDate);
+        var (submissions, pending) = await _aggregator.AggregateWithPendingAsync(from, to, _defaultActivityId);
+        foreach (var record in pending) Pending.Add(record);
+        SelectedPending = Pending.FirstOrDefault();
 
-    [RelayCommand]
-    private async Task SubmitAsync()
+        if (submissions.Count > 0 && _activityOptions.Count == 0)
+        {
+            var cred = await _credentialStore.LoadAsync();
+            if (cred is null)
+            {
+                RequestShowError?.Invoke("未設定", "Redmine 接続情報が未設定です。");
+                StatusMessage = "接続情報を設定してください。";
+                return;
+            }
+            using var client = _clientFactory.Create(_redmineUrl, cred.ApiKey);
+            _activityOptions = await client.GetTimeEntryActivitiesAsync();
+        }
+
+        foreach (var sub in submissions)
+            Items.Add(new SubmitItemViewModel(sub, _activityOptions, _defaultActivityId));
+
+        StatusMessage = submissions.Count == 0
+            ? "送信対象の未同期作業はありません。"
+            : $"{submissions.Count} 件の送信対象。作業分類を確認して送信してください。";
+        if (Pending.Count > 0)
+            StatusMessage += $" 要確認 {Pending.Count} 件は除外しました。Redmine の登録内容を照合してください。";
+    }
+
+    private async Task SubmitSelectedAsync()
     {
         var selected = Items.Where(i => i.IsSelected).ToList();
         if (selected.Count == 0)
@@ -132,72 +173,40 @@ public partial class RedmineSubmitViewModel : ObservableObject
 
         if (!confirmed) return;
 
+        var batch = selected.Select(item => item.ToSubmission()).ToList();
         var cred = await _credentialStore.LoadAsync();
-        if (cred is null) return;
+        if (cred is null)
+        {
+            RequestShowError?.Invoke("未設定", "Redmine 接続情報が未設定です。");
+            return;
+        }
 
         StatusMessage = "送信中...";
-
-        int successCount = 0;
+        Items.Clear();
         var errors = new List<string>();
-
         using var client = _clientFactory.Create(_redmineUrl, cred.ApiKey);
-
-        foreach (var item in selected)
+        foreach (var submission in batch)
         {
-            var submission = item.ToSubmission();
-            var (success, message) = await client.PostTimeEntryAsync(submission);
-
-            if (success)
-            {
-                successCount++;
-                // 同期フラグ更新 (7-E)
-                await MarkAsSyncedAsync(submission.SourceEntryIds, submission.SpentOn);
-            }
-            else
-            {
-                errors.Add(message);
-            }
+            var error = await _sender.SubmitAsync(client, submission);
+            if (error != null)
+                errors.Add($"{submission.SpentOn:yyyy-MM-dd} #{submission.IssueId}: {error}");
         }
 
-        // 結果表示
         if (errors.Count == 0)
         {
-            RequestShowInfo?.Invoke("送信完了",
-                $"{successCount} 件を Redmine に送信しました。");
+            StatusMessage = $"{batch.Count} 件を Redmine に送信しました。";
+            RequestShowInfo?.Invoke("送信完了", StatusMessage);
+            IsIdle = true;
             RequestClose?.Invoke(true);
+            return;
         }
-        else
-        {
-            RequestShowError?.Invoke("一部送信失敗",
-                $"成功: {successCount} 件\n失敗: {errors.Count} 件\n\n" +
-                string.Join("\n", errors.Take(5)));
-            // 成功分は同期済みなので、再集計すれば失敗分だけ残る
-            await AggregateAsync();
-        }
+
+        RequestShowError?.Invoke("送信結果の確認",
+            $"同期完了: {batch.Count - errors.Count} 件\n未完了: {errors.Count} 件\n\n" +
+            string.Join("\n", errors.Take(5)));
+        await RefreshAsync();
     }
 
-    /// <summary>
-    /// 送信成功した WorkEntry の SyncedToRedmine を true に更新する (Phase 7-E)。
-    /// </summary>
-    /// <param name="entryIds">同期済みにする WorkEntry の Id。</param>
-    /// <param name="businessDate">対象業務日 (JSONL ファイル特定用)。</param>
-    private async Task MarkAsSyncedAsync(IReadOnlyList<Guid> entryIds, DateOnly businessDate)
-    {
-        // 該当日の全エントリを読み込み
-        var entries = await _storage.ReadByBusinessDateAsync(businessDate);
-
-        // SourceEntryIds に含まれるものは SyncedToRedmine=true に
-        var idSet = entryIds.ToHashSet();
-        var updated = entries
-            .Select(e => idSet.Contains(e.Id)
-                ? e with { SyncedToRedmine = true }  // 同期済みに更新
-                : e)
-            .ToList();
-
-        // 全書き換え (Phase 3-C の OverwriteByBusinessDate、バックアップ付き)
-        await _storage.OverwriteByBusinessDateAsync(businessDate, updated);
-    }
-
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsIdle))]
     private void Cancel() => RequestClose?.Invoke(false);
 }

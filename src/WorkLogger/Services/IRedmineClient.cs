@@ -18,6 +18,7 @@ public interface IRedmineClient : IDisposable
     Task<IReadOnlyList<RedmineActivity>> GetTimeEntryActivitiesAsync(
         CancellationToken cancellationToken = default);
 
+    /// <summary>成功は true、明確な登録失敗は false、結果不明は例外。</summary>
     Task<(bool Success, string Message)> PostTimeEntryAsync(
         TimeEntrySubmission submission,
         CancellationToken cancellationToken = default);

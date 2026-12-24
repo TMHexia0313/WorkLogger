@@ -23,6 +23,12 @@ public class TimeEntryAggregator
         _projectRepo = projectRepo;
     }
 
+    internal static double TotalHours(IEnumerable<WorkEntry> entries) =>
+        Math.Round(entries.Sum(e => e.Duration?.TotalHours ?? 0), 2, MidpointRounding.AwayFromZero);
+
+    internal static string Comments(IEnumerable<WorkEntry> entries) =>
+        string.Join("; ", entries.Select(e => e.Description).Where(d => !string.IsNullOrWhiteSpace(d)));
+
     /// <summary>
     /// 指定期間の未同期エントリを集計して送信対象リストを返す。
     /// </summary>
@@ -35,6 +41,13 @@ public class TimeEntryAggregator
         DateOnly to,
         int defaultActivityId,
         CancellationToken cancellationToken = default)
+    {
+        return (await AggregateWithPendingAsync(from, to, defaultActivityId, cancellationToken)).Submissions;
+    }
+
+    public async Task<(IReadOnlyList<TimeEntrySubmission> Submissions, IReadOnlyList<PendingSubmission> Pending)>
+        AggregateWithPendingAsync(DateOnly from, DateOnly to, int defaultActivityId,
+            CancellationToken cancellationToken = default)
     {
         // プロジェクト一覧を取得 (名前解決用)
         var projects = await _projectRepo.LoadAllAsync(cancellationToken);
@@ -58,7 +71,8 @@ public class TimeEntryAggregator
             .Where(e => e.Type == EntryType.Work
                      && e.EndTime is not null
                      && !string.IsNullOrWhiteSpace(e.RedmineIssueId)
-                     && !e.SyncedToRedmine)
+                     && !e.SyncedToRedmine
+                     && e.PendingSubmission is null)
             .ToList();
 
         // 日次 × issue_id で合算 (判断 B)
@@ -74,10 +88,8 @@ public class TimeEntryAggregator
                 return new TimeEntrySubmission(
                     IssueId: g.Key.RedmineIssueId!,
                     SpentOn: g.Key.BusinessDate,
-                    Hours: Math.Round(g.Sum(e => e.Duration?.TotalHours ?? 0), 2, MidpointRounding.AwayFromZero),
-                    Comments: string.Join("; ",
-                        g.Select(e => e.Description)
-                         .Where(d => !string.IsNullOrWhiteSpace(d))),
+                    Hours: TotalHours(g),
+                    Comments: Comments(g),
                     ActivityId: defaultActivityId,  // デフォルト (送信画面で変更可)
                     SourceEntryIds: g.Select(e => e.Id).ToList(),
                     ActivityName: first.ActivityCategory ?? "(不明)",
@@ -88,6 +100,8 @@ public class TimeEntryAggregator
             .ThenBy(s => s.IssueId)
             .ToList();
 
-        return submissions;
+        var pending = allEntries.Select(e => e.PendingSubmission).OfType<PendingSubmission>()
+            .DistinctBy(p => p.AttemptId).ToList();
+        return (submissions, pending);
     }
 }

@@ -12,7 +12,7 @@ namespace WorkLogger.ViewModels;
 /// <remarks>
 /// <para>
 /// 日付選択 (DatePicker) → その日のエントリを追加/編集/削除 → 保存。
-/// 保存時は OverwriteByBusinessDateAsync で全書き換え + バックアップ (ADR-0025)。
+/// 保存時は OverwriteIfUnchangedAsync で全書き換え + バックアップ (ADR-0025)。
 /// </para>
 /// <para>
 /// Phase 3-B の ProjectMasterViewModel の応用 (CRUD + マスター・ディテール)。
@@ -142,7 +142,7 @@ public partial class HistoryEditViewModel : ObservableObject
             $"このエントリを削除しますか?\n\n" +
             $"時刻: {SelectedEntry.StartHour}:{SelectedEntry.StartMinute}-{SelectedEntry.EndHour}:{SelectedEntry.EndMinute}\n" +
             $"内容: {SelectedEntry.Description}\n\n" +
-            (SelectedEntry.IsSynced ? "Redmine 側の工数は削除されません。\n" : "") +
+            (SelectedEntry.HasSubmission ? "Redmine 側の工数は削除されません。\n" : "") +
             $"(保存時に確定されます。保存前ならキャンセルで元に戻せます)") ?? false;
 
         if (confirmed)

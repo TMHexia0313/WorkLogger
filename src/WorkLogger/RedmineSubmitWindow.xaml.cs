@@ -20,6 +20,7 @@ public partial class RedmineSubmitWindow : Window
         ViewModel = viewModel;
         DataContext = viewModel;
 
+        Closing += (_, e) => e.Cancel = !viewModel.IsIdle;
         viewModel.RequestClose += HandleRequestClose;
         viewModel.RequestConfirmSubmit += HandleRequestConfirmSubmit;
         viewModel.RequestShowInfo += HandleRequestShowInfo;

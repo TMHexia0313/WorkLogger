@@ -13,7 +13,7 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
 
-    <Grid Margin="15">
+    <Grid Margin="15" IsEnabled="{Binding IsIdle}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -36,10 +36,31 @@
         </StackPanel>
 
         <!-- Row 1: ステータス -->
-        <TextBlock Grid.Row="1"
+        <StackPanel Grid.Row="1">
+            <TextBlock
                    Text="{Binding StatusMessage}"
                    Foreground="DarkBlue"
                    Margin="0,0,0,10" TextWrapping="Wrap" />
+
+            <DockPanel Margin="0,0,0,10">
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Pending.Count}" Value="0">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <TextBlock Text="要確認" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button DockPanel.Dock="Right" Content="未登録を確認 → 再送候補へ"
+                        Padding="8,4" Command="{Binding ResolveCommand}" CommandParameter="unregistered" />
+                <Button DockPanel.Dock="Right" Content="登録済みを確認 → 同期済みへ"
+                        Margin="8,0" Padding="8,4" Command="{Binding ResolveCommand}" CommandParameter="registered" />
+                <ComboBox ItemsSource="{Binding Pending}" SelectedItem="{Binding SelectedPending}"
+                          ToolTip="{Binding SelectedPending}" />
+            </DockPanel>
+        </StackPanel>
 
         <!-- Row 2: 送信対象一覧 -->
         <DataGrid Grid.Row="2"
