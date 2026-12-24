@@ -54,21 +54,29 @@ public class JsonLinesStorage : IStorageService
     /// <inheritdoc/>
     public async Task AppendAsync(WorkEntry entry, CancellationToken cancellationToken = default)
     {
-        // ログディレクトリを存在保証
-        Directory.CreateDirectory(_logsDirectory);
+        await WriteLock.WaitAsync(cancellationToken);
+        try
+        {
+            // ログディレクトリを存在保証
+            Directory.CreateDirectory(_logsDirectory);
 
-        // 業務日から対象ファイルを決定
-        string filePath = GetLogFilePath(entry.BusinessDate);
+            // 業務日から対象ファイルを決定
+            string filePath = GetLogFilePath(entry.BusinessDate);
 
-        // JSON にシリアライズ
-        string json = JsonSerializer.Serialize(entry, _jsonOptions);
+            // JSON にシリアライズ
+            string json = JsonSerializer.Serialize(entry, _jsonOptions);
 
-        // 改行を付けて追記（UTF-8、BOMなし）
-        await File.AppendAllTextAsync(
-            filePath,
-            json + Environment.NewLine,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            cancellationToken);
+            // 改行を付けて追記（UTF-8、BOMなし）
+            await File.AppendAllTextAsync(
+                filePath,
+                json + Environment.NewLine,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                cancellationToken);
+        }
+        finally
+        {
+            WriteLock.Release();
+        }
     }
 
     /// <inheritdoc/>
@@ -101,56 +109,125 @@ public class JsonLinesStorage : IStorageService
         }
 
         // 開始時刻の昇順でソート
-        results.Sort((a, b) => a.StartTime.CompareTo(b.StartTime));
-        return results;
+        return results.OrderBy(e => e.StartTime).ToList();
     }
 
-    /// <inheritdoc/>
-    public async Task OverwriteByBusinessDateAsync(
-        DateOnly businessDate,
-        IReadOnlyList<WorkEntry> entries,
-        CancellationToken cancellationToken = default)
+    public Task<int?> CountPendingOutsideAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+        => Task.Run<int?>(() =>
+        {
+            var attempts = new HashSet<Guid>();
+            try
+            {
+                // 月次ファイルを各1回だけ走査する。.bak や置換中の一時ファイルは対象外。
+                foreach (var path in Directory.EnumerateFiles(_logsDirectory, "????-??.jsonl"))
+                {
+                    if (!DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path) + "-01",
+                        "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out _)) continue;
+
+                    foreach (var line in File.ReadLines(path))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!line.Contains("\"pendingSubmission\"", StringComparison.Ordinal)) continue;
+                        var entry = JsonSerializer.Deserialize<WorkEntry>(line, _jsonOptions);
+                        if (entry?.PendingSubmission is { } pending &&
+                            (entry.BusinessDate < from || entry.BusinessDate > to))
+                            attempts.Add(pending.AttemptId);
+                    }
+                }
+                return attempts.Count;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                // 過去ログの読み取り失敗で期間内の照合・送信を止めない。
+                return null;
+            }
+        }, ct);
+
+    // 同一プロセスの追記と月次置換を直列化。読み込み中の UI は待たせない。
+    private static readonly SemaphoreSlim WriteLock = new(1, 1);
+
+    public Task OverwriteByBusinessDateAsync(DateOnly businessDate,
+        IReadOnlyList<WorkEntry> entries, CancellationToken cancellationToken = default)
+        => ReplaceDayAsync(businessDate, null, entries, cancellationToken);
+
+    public Task OverwriteIfUnchangedAsync(DateOnly day, IReadOnlyList<WorkEntry> expected,
+        IReadOnlyList<WorkEntry> entries, CancellationToken ct = default)
+        => ReplaceDayAsync(day, expected, entries, ct);
+
+    private async Task ReplaceDayAsync(DateOnly day, IReadOnlyList<WorkEntry>? expected,
+        IReadOnlyList<WorkEntry> entries, CancellationToken ct)
     {
-        string filePath = GetLogFilePath(businessDate);
+        var replacement = entries.ToArray();
+        if (replacement.Any(e => e.BusinessDate != day))
+            throw new ArgumentException("別の業務日の記録が含まれています。", nameof(entries));
 
-        // 1. バックアップ作成 (ADR-0025)
-        if (File.Exists(filePath))
+        await WriteLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            string backupPath = filePath + ".bak";
-            File.Copy(filePath, backupPath, overwrite: true);
+            // Flush(true) とファイル置換は同期 API のため UI スレッド外で行う。
+            await Task.Run(() => ReplaceDay(day, expected, replacement, ct), ct).ConfigureAwait(false);
         }
-
-        // 2. 既存ファイルから "対象業務日以外" のエントリを保持
-        //    (月次ファイルには複数業務日が混在するため、他日を消さない)
-        var otherDayEntries = new List<WorkEntry>();
-        if (File.Exists(filePath))
+        finally
         {
-            string[] existingLines = await File.ReadAllLinesAsync(filePath, cancellationToken);
-            foreach (var line in existingLines)
+            WriteLock.Release();
+        }
+    }
+
+    private void ReplaceDay(DateOnly day, IReadOnlyList<WorkEntry>? expected,
+        WorkEntry[] replacement, CancellationToken ct)
+    {
+        Directory.CreateDirectory(_logsDirectory);
+        var path = GetLogFilePath(day);
+        var existing = new List<WorkEntry>();
+        try
+        {
+            foreach (var line in File.ReadLines(path))
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
-                var entry = JsonSerializer.Deserialize<WorkEntry>(line, _jsonOptions);
-                if (entry is not null && entry.BusinessDate != businessDate)
-                {
-                    otherDayEntries.Add(entry);  // 対象日以外は保持
-                }
+                existing.Add(JsonSerializer.Deserialize<WorkEntry>(line, _jsonOptions)
+                    ?? throw new JsonException("履歴に無効な行があります。"));
             }
         }
+        catch (FileNotFoundException)
+        {
+            // 初回保存
+        }
 
-        // 3. 他日エントリ + 編集後の対象日エントリ を結合してソート
-        var allEntries = otherDayEntries
-            .Concat(entries.Where(e => e.BusinessDate == businessDate))
-            .OrderBy(e => e.StartTime)
-            .ToList();
+        var current = existing.Where(e => e.BusinessDate == day).OrderBy(e => e.StartTime);
+        if (expected != null && !current.SequenceEqual(expected))
+            throw new IOException("履歴が更新されました。再読み込みしてください。");
 
-        // 4. 全書き換え
-        Directory.CreateDirectory(_logsDirectory);
-        var lines = allEntries.Select(e => JsonSerializer.Serialize(e, _jsonOptions));
-        await File.WriteAllLinesAsync(
-            filePath,
-            lines,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            cancellationToken);
+        var updated = existing.Where(e => e.BusinessDate != day).Concat(replacement).OrderBy(e => e.StartTime);
+        var temp = path + "." + Guid.NewGuid() + ".tmp";
+        try
+        {
+            using (var stream = File.Create(temp))
+            {
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true))
+                {
+                    foreach (var entry in updated)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        writer.WriteLine(JsonSerializer.Serialize(entry, _jsonOptions));
+                    }
+                }
+                stream.Flush(flushToDisk: true);
+            }
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(path))
+                File.Replace(temp, path, path + ".bak");
+            else
+                File.Move(temp, path);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
     }
 
     /// <summary>

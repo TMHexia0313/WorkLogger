@@ -15,10 +15,11 @@
         ShowInTaskbar="False">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:NullToBoolConverter x:Key="NullToBool" />
     </Window.Resources>
 
-    <Grid Margin="15">
+    <Grid Margin="15" IsEnabled="{Binding CanChangeDate}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -34,7 +35,7 @@
         </StackPanel>
 
         <!-- Row 1: 一覧 (左) + 編集 (右) -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" IsEnabled="{Binding CanEdit}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="240" />
                 <ColumnDefinition Width="*" />
@@ -88,6 +89,7 @@
             <GroupBox Grid.Column="1" Header="編集"
                       IsEnabled="{Binding SelectedEntry, Converter={StaticResource NullToBool}}">
                 <StackPanel Margin="10" DataContext="{Binding SelectedEntry}">
+                    <TextBlock Text="{Binding SyncNotice}" TextWrapping="Wrap" Foreground="DarkBlue" />
                     <!-- 時刻 (HH:MM 分離、ハイブリッド IsEditable ComboBox) -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="開始:" FontWeight="Bold"
@@ -166,6 +168,9 @@
         <!-- Row 2: ボタン -->
         <StackPanel Grid.Row="2" Orientation="Horizontal"
                     HorizontalAlignment="Right" Margin="0,15,0,0">
+            <Button Content="未送信に戻す" Width="120" Height="30" Margin="0,0,20,0"
+                    Visibility="{Binding SelectedEntry.CanReturnToUnsent, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                    Command="{Binding ReturnToUnsentCommand}" />
             <Button Content="保存"
                     Width="90" Height="30" Margin="0,0,10,0"
                     IsDefault="True"

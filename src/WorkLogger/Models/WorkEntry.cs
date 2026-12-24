@@ -32,6 +32,12 @@ public record WorkEntry(
     string? Notes
 )
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EditedAfterSync { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PendingSubmission? PendingSubmission { get; init; }
+
     // ADR-0035: 生成時の不変条件。EndTime があるなら StartTime 以降でなければならない。
     //   primary constructor の StartTime パラメータを参照して EndTime を初期化する。
     //   ※ with 式 (コピーコンストラクタ) 経由の変更はこの初期化子を通らない。
@@ -59,4 +65,12 @@ public record WorkEntry(
     /// </summary>
     [JsonIgnore]
     public bool IsInProgress => EndTime is null;
+}
+
+/// <summary>POST 前に各元行へ記録する送信内容。AttemptId はローカル照合専用。</summary>
+public sealed record PendingSubmission(Guid AttemptId, DateOnly SpentOn, string IssueId,
+    double Hours, int ActivityId, string Comments, DateTimeOffset PreparedAt)
+{
+    public override string ToString() =>
+        $"{SpentOn:yyyy-MM-dd}  #{IssueId}  {Hours:F2}h  分類ID {ActivityId}  送信準備 {PreparedAt:MM/dd HH:mm:ss}  {Comments}";
 }

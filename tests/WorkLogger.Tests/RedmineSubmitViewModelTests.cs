@@ -28,7 +28,12 @@ public class RedmineSubmitViewModelTests
             => Task.FromResult((IReadOnlyList<WorkEntry>)(_byDate.TryGetValue(d, out var l) ? l : new()));
         public Task AppendAsync(WorkEntry e, CancellationToken ct = default) => throw new NotImplementedException();
         public Task OverwriteByBusinessDateAsync(DateOnly d, IReadOnlyList<WorkEntry> e, CancellationToken ct = default)
-        { OverwrittenDate = d; Overwritten = e.ToList(); return Task.CompletedTask; }
+        {
+            OverwrittenDate = d;
+            Overwritten = e.ToList();
+            _byDate[d] = Overwritten;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeProjectRepo : IProjectRepository
@@ -51,7 +56,11 @@ public class RedmineSubmitViewModelTests
         var aggregator = new TimeEntryAggregator(storage, new FakeProjectRepo());
         factory = new FakeRedmineClientFactory(client);
         return new RedmineSubmitViewModel(
-            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15, redmineUrl: "https://x/");
+            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15, redmineUrl: "https://x/")
+        {
+            FromDate = D.ToDateTime(TimeOnly.MinValue),
+            ToDate = D.ToDateTime(TimeOnly.MinValue)
+        };
     }
 
     [Fact]

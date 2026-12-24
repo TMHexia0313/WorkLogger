@@ -37,10 +37,24 @@ public interface IStorageService
     /// <param name="cancellationToken">キャンセル要求トークン。</param>
     /// <remarks>
     /// 追記オンリー原則の例外 (ADR-0025)。書き換え前に .bak バックアップを作成。
-    /// 全書き換えのため、対象業務日以外のエントリは entries に含めること。
+    /// 対象日以外の行はストレージが保持する。空リストは対象日の全削除。
     /// </remarks>
     Task OverwriteByBusinessDateAsync(
         DateOnly businessDate,
         IReadOnlyList<WorkEntry> entries,
         CancellationToken cancellationToken = default);
+
+    /// <summary>期間外に残る送信試行の件数。全期間を検索できない場合は null。</summary>
+    Task<int?> CountPendingOutsideAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+        => Task.FromResult<int?>(null);
+
+    /// <summary>読み込み後の追記・同期・編集と競合する場合は保存を中止する。</summary>
+    async Task OverwriteIfUnchangedAsync(DateOnly day, IReadOnlyList<WorkEntry> expected,
+        IReadOnlyList<WorkEntry> entries, CancellationToken ct = default)
+    {
+        var current = await ReadByBusinessDateAsync(day, ct);
+        if (!current.SequenceEqual(expected))
+            throw new System.IO.IOException("履歴が更新されました。再読み込みしてください。");
+        await OverwriteByBusinessDateAsync(day, entries, ct);
+    }
 }

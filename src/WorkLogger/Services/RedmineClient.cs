@@ -1,5 +1,7 @@
 ﻿using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using WorkLogger.Models.Redmine;
 
 namespace WorkLogger.Services;
@@ -20,22 +22,36 @@ namespace WorkLogger.Services;
 public class RedmineClient : IRedmineClient
 {
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _postClient;
     private bool _disposed;
 
     /// <summary>
     /// <see cref="RedmineClient"/> を初期化する。
     /// </summary>
+    /// <remarks>POST は 307/308 による再送やログイン画面への転送を防ぐためリダイレクトを無効にする。</remarks>
     /// <param name="baseUrl">Redmine の URL (例: https://redmine.example.com/)。</param>
     /// <param name="apiKey">Redmine API アクセスキー。</param>
     public RedmineClient(string baseUrl, string apiKey)
+        : this(baseUrl, apiKey, new HttpClientHandler { AllowAutoRedirect = false })
     {
-        _httpClient = new HttpClient
+    }
+
+    public RedmineClient(string baseUrl, string apiKey, HttpMessageHandler postHandler)
+    {
+        _httpClient = CreateClient(baseUrl, apiKey, new HttpClientHandler());
+        _postClient = CreateClient(baseUrl, apiKey, postHandler);
+    }
+
+    private static HttpClient CreateClient(string baseUrl, string apiKey, HttpMessageHandler handler)
+    {
+        var client = new HttpClient(handler)
         {
             BaseAddress = new Uri(baseUrl),
             Timeout = TimeSpan.FromSeconds(30)
         };
         // API キー認証 (ヘッダ方式)
-        _httpClient.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+        client.DefaultRequestHeaders.Add("X-Redmine-API-Key", apiKey);
+        return client;
     }
 
     /// <summary>
@@ -119,6 +135,7 @@ public class RedmineClient : IRedmineClient
     {
         if (_disposed) return;
         _httpClient.Dispose();
+        _postClient.Dispose();
         _disposed = true;
         GC.SuppressFinalize(this);
     }
@@ -146,58 +163,104 @@ public class RedmineClient : IRedmineClient
     /// time_entry を Redmine に登録する (Phase 7、書き込み)。
     /// </summary>
     /// <param name="submission">送信対象 (日次×issue_id 合算済み)。</param>
-    /// <returns>成功なら (true, メッセージ)、失敗なら (false, エラー詳細)。</returns>
+    /// <returns>false は登録拒否が確定した場合のみ。結果不明は例外で通知する。</returns>
     public async Task<(bool Success, string Message)> PostTimeEntryAsync(
         TimeEntrySubmission submission,
         CancellationToken cancellationToken = default)
     {
+        // issue_id を数値に変換
+        if (!int.TryParse(submission.IssueId, out var issueId))
+        {
+            return (false, $"チケット番号が不正: {submission.IssueId}");
+        }
+
+        // JSON body 構築
+        var body = new TimeEntryPostBody
+        {
+            TimeEntry = new TimeEntryData
+            {
+                IssueId = issueId,
+                Hours = submission.Hours,
+                ActivityId = submission.ActivityId,
+                Comments = submission.Comments,
+                SpentOn = submission.SpentOn.ToString("yyyy-MM-dd")
+            }
+        };
+
+        // POST 送信
+        using var response = await _postClient.PostAsJsonAsync(
+            "time_entries.json", body, cancellationToken);
+
+        var status = (int)response.StatusCode;
+        if (status is 200 or 201 or 204)
+            return (true, $"#{issueId} {submission.SpentOn:MM/dd} {submission.Hours}h 送信成功");
+
+        // タイムアウトやプロキシの 5xx 等では登録済みの可能性がある。
+        if (status is 400 or 401 or 403 or 404 or 405 or 415 or 422)
+        {
+            var message = $"#{issueId} 登録拒否: HTTP {status} {response.StatusCode}";
+            var detail = await ReadRejectionAsync(response.Content, cancellationToken);
+            return (false, detail.Length == 0 ? message : $"{message}\n{detail}");
+        }
+
+        throw new HttpRequestException($"登録結果不明: HTTP {status}", null, response.StatusCode);
+    }
+
+    private async Task<string> ReadRejectionAsync(HttpContent content, CancellationToken ct)
+    {
+        const int maxLength = 240;
+        string detail;
         try
         {
-            // issue_id を数値に変換
-            if (!int.TryParse(submission.IssueId, out var issueId))
-            {
-                return (false, $"チケット番号が不正: {submission.IssueId}");
-            }
-
-            // JSON body 構築
-            var body = new TimeEntryPostBody
-            {
-                TimeEntry = new TimeEntryData
-                {
-                    IssueId = issueId,
-                    Hours = submission.Hours,
-                    ActivityId = submission.ActivityId,
-                    Comments = submission.Comments,
-                    SpentOn = submission.SpentOn.ToString("yyyy-MM-dd")
-                }
-            };
-
-            // POST 送信
-            var response = await _httpClient.PostAsJsonAsync(
-                "time_entries.json", body, cancellationToken);
-
-            if (response.IsSuccessStatusCode)
-            {
-                return (true, $"#{issueId} {submission.SpentOn:MM/dd} {submission.Hours}h 送信成功");
-            }
-
-            // エラー詳細を取得
-            var errorContent = await response.Content.ReadAsStringAsync(cancellationToken);
-            return (false,
-                $"#{issueId} 送信失敗: HTTP {(int)response.StatusCode} {response.StatusCode}\n{errorContent}");
+            var body = (await content.ReadAsStringAsync(ct)).Trim();
+            detail = ExtractErrorText(body);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or HttpRequestException)
         {
-            return (false, $"#{submission.IssueId} 接続エラー: {ex.Message}");
+            // 拒否は確定済み。本文を解釈できない場合もステータスを返す。
+            return "";
         }
-        catch (TaskCanceledException)
+
+        // JSON のエスケープを解いた後、切り詰める前に、送信したキーと認証情報を除く。
+        foreach (var key in _postClient.DefaultRequestHeaders.GetValues("X-Redmine-API-Key"))
         {
-            return (false, $"#{submission.IssueId} タイムアウト");
+            if (!string.IsNullOrWhiteSpace(key))
+                detail = detail.Replace(key, "[非表示]", StringComparison.OrdinalIgnoreCase);
         }
-        catch (Exception ex)
+        detail = Regex.Replace(detail,
+            @"(?i)(?:x-redmine-api-key|api[ _-]?key|authorization|bearer |cookie|password|token|secret|パスワード|APIキー|[?&]key=|https?://[^\s/]*@).*",
+            "[非表示]", RegexOptions.Singleline | RegexOptions.NonBacktracking);
+        detail = Regex.Replace(detail, @"\s+", " ").Trim();
+        if (detail.Length <= maxLength) return detail;
+        var end = char.IsHighSurrogate(detail[maxLength - 1]) ? maxLength - 1 : maxLength;
+        return detail[..end] + "…";
+    }
+
+    private static string ExtractErrorText(string body)
+    {
+        if (body.StartsWith('<'))
         {
-            return (false, $"#{submission.IssueId} 予期しないエラー: {ex.GetType().Name}: {ex.Message}");
+            // プロキシ等の HTML 応答はフォームやスクリプトを表示せず、タイトルだけを使う。
+            var title = Regex.Match(body, @"<title\b[^>]*>([^<]*)</title>",
+                RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+            return System.Net.WebUtility.HtmlDecode(title.Groups[1].Value);
         }
+        if (!body.StartsWith('{') && !body.StartsWith('[') && !body.StartsWith('"')) return body;
+
+        // Redmine の errors 配列または単一のエラー文だけを取り出す。
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var value = root;
+        if (root.ValueKind == JsonValueKind.Object &&
+            !root.TryGetProperty("errors", out value) &&
+            !root.TryGetProperty("message", out value) &&
+            !root.TryGetProperty("error", out value))
+            return "";
+        if (value.ValueKind == JsonValueKind.String) return value.GetString() ?? "";
+        if (value.ValueKind != JsonValueKind.Array) return "";
+        return string.Join(" / ", value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()));
     }
 
     /// <summary>
