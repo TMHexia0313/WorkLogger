@@ -1,5 +1,7 @@
 ﻿using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using WorkLogger.Models.Redmine;
 
 namespace WorkLogger.Services;
@@ -26,18 +28,23 @@ public class RedmineClient : IRedmineClient
     /// <summary>
     /// <see cref="RedmineClient"/> を初期化する。
     /// </summary>
+    /// <remarks>POST は 307/308 による再送やログイン画面への転送を防ぐためリダイレクトを無効にする。</remarks>
     /// <param name="baseUrl">Redmine の URL (例: https://redmine.example.com/)。</param>
     /// <param name="apiKey">Redmine API アクセスキー。</param>
     public RedmineClient(string baseUrl, string apiKey)
+        : this(baseUrl, apiKey, new HttpClientHandler { AllowAutoRedirect = false })
     {
-        _httpClient = CreateClient(baseUrl, apiKey, allowRedirects: true);
-        // 307/308 による POST の再実行や、ログイン画面への転送を成功と誤認するのを防ぐ。
-        _postClient = CreateClient(baseUrl, apiKey, allowRedirects: false);
     }
 
-    private static HttpClient CreateClient(string baseUrl, string apiKey, bool allowRedirects)
+    public RedmineClient(string baseUrl, string apiKey, HttpMessageHandler postHandler)
     {
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = allowRedirects })
+        _httpClient = CreateClient(baseUrl, apiKey, new HttpClientHandler());
+        _postClient = CreateClient(baseUrl, apiKey, postHandler);
+    }
+
+    private static HttpClient CreateClient(string baseUrl, string apiKey, HttpMessageHandler handler)
+    {
+        var client = new HttpClient(handler)
         {
             BaseAddress = new Uri(baseUrl),
             Timeout = TimeSpan.FromSeconds(30)
@@ -190,9 +197,70 @@ public class RedmineClient : IRedmineClient
 
         // タイムアウトやプロキシの 5xx 等では登録済みの可能性がある。
         if (status is 400 or 401 or 403 or 404 or 405 or 415 or 422)
-            return (false, $"#{issueId} 登録拒否: HTTP {status} {response.StatusCode}");
+        {
+            var message = $"#{issueId} 登録拒否: HTTP {status} {response.StatusCode}";
+            var detail = await ReadRejectionAsync(response.Content, cancellationToken);
+            return (false, detail.Length == 0 ? message : $"{message}\n{detail}");
+        }
 
         throw new HttpRequestException($"登録結果不明: HTTP {status}", null, response.StatusCode);
+    }
+
+    private async Task<string> ReadRejectionAsync(HttpContent content, CancellationToken ct)
+    {
+        const int maxLength = 240;
+        string detail;
+        try
+        {
+            var body = (await content.ReadAsStringAsync(ct)).Trim();
+            detail = ExtractErrorText(body);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or HttpRequestException)
+        {
+            // 拒否は確定済み。本文を解釈できない場合もステータスを返す。
+            return "";
+        }
+
+        // JSON のエスケープを解いた後、切り詰める前に、送信したキーと認証情報を除く。
+        foreach (var key in _postClient.DefaultRequestHeaders.GetValues("X-Redmine-API-Key"))
+        {
+            if (!string.IsNullOrWhiteSpace(key))
+                detail = detail.Replace(key, "[非表示]", StringComparison.OrdinalIgnoreCase);
+        }
+        detail = Regex.Replace(detail,
+            @"(?i)(?:x-redmine-api-key|api[ _-]?key|authorization|bearer |cookie|password|token|secret|パスワード|APIキー|[?&]key=|https?://[^\s/]*@).*",
+            "[非表示]", RegexOptions.Singleline | RegexOptions.NonBacktracking);
+        detail = Regex.Replace(detail, @"\s+", " ").Trim();
+        if (detail.Length <= maxLength) return detail;
+        var end = char.IsHighSurrogate(detail[maxLength - 1]) ? maxLength - 1 : maxLength;
+        return detail[..end] + "…";
+    }
+
+    private static string ExtractErrorText(string body)
+    {
+        if (body.StartsWith('<'))
+        {
+            // プロキシ等の HTML 応答はフォームやスクリプトを表示せず、タイトルだけを使う。
+            var title = Regex.Match(body, @"<title\b[^>]*>([^<]*)</title>",
+                RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+            return System.Net.WebUtility.HtmlDecode(title.Groups[1].Value);
+        }
+        if (!body.StartsWith('{') && !body.StartsWith('[') && !body.StartsWith('"')) return body;
+
+        // Redmine の errors 配列または単一のエラー文だけを取り出す。
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var value = root;
+        if (root.ValueKind == JsonValueKind.Object &&
+            !root.TryGetProperty("errors", out value) &&
+            !root.TryGetProperty("message", out value) &&
+            !root.TryGetProperty("error", out value))
+            return "";
+        if (value.ValueKind == JsonValueKind.String) return value.GetString() ?? "";
+        if (value.ValueKind != JsonValueKind.Array) return "";
+        return string.Join(" / ", value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()));
     }
 
     /// <summary>
