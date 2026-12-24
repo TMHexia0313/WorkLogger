@@ -23,6 +23,9 @@ public class TimeEntryAggregator
         _projectRepo = projectRepo;
     }
 
+    public Task<int?> CountPendingOutsideAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+        => _storage.CountPendingOutsideAsync(from, to, ct);
+
     internal static double TotalHours(IEnumerable<WorkEntry> entries) =>
         Math.Round(entries.Sum(e => e.Duration?.TotalHours ?? 0), 2, MidpointRounding.AwayFromZero);
 

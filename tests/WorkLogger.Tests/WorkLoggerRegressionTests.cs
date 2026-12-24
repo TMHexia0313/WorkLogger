@@ -438,6 +438,53 @@ public sealed class WorkLoggerRegressionTests : IDisposable
         Assert.Equal(2, Assert.Single(screen.Items).Hours);
     }
 
+    [Fact]
+    public async Task 期間外の要確認は月をまたいで送信試行単位で数える()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        foreach (var day in new[] { SubmissionDay.AddMonths(-2), SubmissionDay, SubmissionDay.AddDays(1) })
+        {
+            var pending = new PendingSubmission(Guid.NewGuid(), day, "123", 2, 15, "設計", DateTimeOffset.Now);
+            await logs.AppendAsync(Work(day, false) with { PendingSubmission = pending }, ct);
+            await logs.AppendAsync(Work(day, false) with { PendingSubmission = pending }, ct);
+        }
+
+        var aggregator = new TimeEntryAggregator(logs, Projects);
+        Assert.Equal(2, await aggregator.CountPendingOutsideAsync(SubmissionDay, SubmissionDay, ct));
+        var screen = SubmitScreen(logs, new FakeRedmineClient());
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Contains("期間外に要確認が 2 件", screen.OutsidePendingNotice);
+        Assert.Single(screen.Pending);
+        Assert.Empty(screen.Items);
+    }
+
+    [Fact]
+    public async Task 期間を広げると要確認一覧に現れ明示的な未登録確認まで再送対象にならない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var day = SubmissionDay.AddMonths(-1);
+        var pending = new PendingSubmission(Guid.NewGuid(), day, "123", 1, 15, "設計", DateTimeOffset.Now);
+        await logs.AppendAsync(Work(day, false) with { PendingSubmission = pending }, ct);
+        var client = new FakeRedmineClient();
+        var screen = SubmitScreen(logs, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Empty(screen.Items);
+        Assert.Empty(screen.Pending);
+        Assert.Contains("期間外に要確認が 1 件", screen.OutsidePendingNotice);
+
+        screen.FromDate = day.ToDateTime(TimeOnly.MinValue);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Empty(screen.OutsidePendingNotice);
+        Assert.Empty(screen.Items);
+        Assert.Equal(pending.AttemptId, Assert.Single(screen.Pending).AttemptId);
+        await screen.ResolveCommand.ExecuteAsync("unregistered");
+        Assert.Empty(screen.Pending);
+        Assert.Single(screen.Items);
+        Assert.Empty(client.PostedSubmissions);
+    }
+
     private sealed class ControlledStorage(IStorageService inner) : IStorageService
     {
         public DateOnly? DelayedDay { get; set; }

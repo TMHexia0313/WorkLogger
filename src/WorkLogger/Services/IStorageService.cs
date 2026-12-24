@@ -44,6 +44,10 @@ public interface IStorageService
         IReadOnlyList<WorkEntry> entries,
         CancellationToken cancellationToken = default);
 
+    /// <summary>期間外に残る送信試行の件数。全期間を検索できない場合は null。</summary>
+    Task<int?> CountPendingOutsideAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+        => Task.FromResult<int?>(null);
+
     /// <summary>読み込み後の追記・同期・編集と競合する場合は保存を中止する。</summary>
     async Task OverwriteIfUnchangedAsync(DateOnly day, IReadOnlyList<WorkEntry> expected,
         IReadOnlyList<WorkEntry> entries, CancellationToken ct = default)

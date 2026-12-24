@@ -65,6 +65,9 @@ public partial class RedmineSubmitViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
     private bool _isIdle = true;
 
+    [ObservableProperty]
+    private string _outsidePendingNotice = "";
+
     public ObservableCollection<PendingSubmission> Pending { get; } = new();
 
     [ObservableProperty]
@@ -117,6 +120,7 @@ public partial class RedmineSubmitViewModel : ObservableObject
     private async Task RefreshAsync()
     {
         StatusMessage = "集計中...";
+        OutsidePendingNotice = "";
         Items.Clear();
         Pending.Clear();
         SelectedPending = null;
@@ -125,6 +129,14 @@ public partial class RedmineSubmitViewModel : ObservableObject
         var (submissions, pending) = await _aggregator.AggregateWithPendingAsync(from, to, _defaultActivityId);
         foreach (var record in pending) Pending.Add(record);
         SelectedPending = Pending.FirstOrDefault();
+
+        var outsideCount = await _aggregator.CountPendingOutsideAsync(from, to);
+        OutsidePendingNotice = outsideCount switch
+        {
+            null => " 期間外の要確認件数を取得できませんでした。",
+            0 => "",
+            _ => $" 期間外に要確認が {outsideCount} 件あります。期間を広げて集計してください。"
+        };
 
         if (submissions.Count > 0 && _activityOptions.Count == 0)
         {

@@ -112,6 +112,42 @@ public class JsonLinesStorage : IStorageService
         return results.OrderBy(e => e.StartTime).ToList();
     }
 
+    public Task<int?> CountPendingOutsideAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+        => Task.Run<int?>(() =>
+        {
+            var attempts = new HashSet<Guid>();
+            try
+            {
+                // 月次ファイルを各1回だけ走査する。.bak や置換中の一時ファイルは対象外。
+                foreach (var path in Directory.EnumerateFiles(_logsDirectory, "????-??.jsonl"))
+                {
+                    if (!DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path) + "-01",
+                        "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out _)) continue;
+
+                    foreach (var line in File.ReadLines(path))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (!line.Contains("\"pendingSubmission\"", StringComparison.Ordinal)) continue;
+                        var entry = JsonSerializer.Deserialize<WorkEntry>(line, _jsonOptions);
+                        if (entry?.PendingSubmission is { } pending &&
+                            (entry.BusinessDate < from || entry.BusinessDate > to))
+                            attempts.Add(pending.AttemptId);
+                    }
+                }
+                return attempts.Count;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            {
+                // 過去ログの読み取り失敗で期間内の照合・送信を止めない。
+                return null;
+            }
+        }, ct);
+
     // 同一プロセスの追記と月次置換を直列化。読み込み中の UI は待たせない。
     private static readonly SemaphoreSlim WriteLock = new(1, 1);
 

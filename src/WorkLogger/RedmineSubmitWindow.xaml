@@ -37,10 +37,10 @@
 
         <!-- Row 1: ステータス -->
         <StackPanel Grid.Row="1">
-            <TextBlock
-                   Text="{Binding StatusMessage}"
-                   Foreground="DarkBlue"
-                   Margin="0,0,0,10" TextWrapping="Wrap" />
+            <TextBlock Foreground="DarkBlue" Margin="0,0,0,10" TextWrapping="Wrap">
+                <Run Text="{Binding StatusMessage, Mode=OneWay}" />
+                <Run Text="{Binding OutsidePendingNotice, Mode=OneWay}" />
+            </TextBlock>
 
             <DockPanel Margin="0,0,0,10">
                 <DockPanel.Style>
