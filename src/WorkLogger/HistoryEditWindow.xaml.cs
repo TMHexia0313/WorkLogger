@@ -23,6 +23,9 @@ public partial class HistoryEditWindow : Window
         // イベント購読
         viewModel.RequestClose += HandleRequestClose;
         viewModel.RequestConfirmDelete += HandleRequestConfirmDelete;
+        viewModel.RequestConfirmReturnToUnsent += message => MessageBox.Show(this, message,
+            "未送信に戻す確認", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
         viewModel.RequestShowInfo += HandleRequestShowInfo;
         viewModel.RequestShowError += HandleRequestShowError;
 

@@ -16,12 +16,28 @@ namespace WorkLogger.ViewModels;
 public partial class HistoryEditItemViewModel : ObservableObject
 {
     private readonly WorkEntry _original;
+    private bool _returnToUnsent;
+
+    public bool CanReturnToUnsent => !_returnToUnsent && _original.SyncedToRedmine
+        && _original.EditedAfterSync && _original.PendingSubmission is null;
+
+    internal void ReturnToUnsent()
+    {
+        if (!CanReturnToUnsent) return;
+        _returnToUnsent = true;
+        OnPropertyChanged(nameof(CanReturnToUnsent));
+        OnPropertyChanged(nameof(SyncNotice));
+    }
+
     public bool HasSubmission => _original.SyncedToRedmine || _original.PendingSubmission != null;
-    public string SyncNotice => _original.PendingSubmission != null
-        ? "送信結果は要確認です。Redmine の登録内容は変更されません。送信画面で対象日を集計してください。"
-        : _original.EditedAfterSync
-        ? "送信後にローカルで変更済み。Redmine の登録内容は変更されません。"
-        : HasSubmission ? "送信済み。編集しても Redmine の登録内容は変更されません。" : "";
+    public string SyncNotice => _original switch
+    {
+        { PendingSubmission: not null } => "送信結果は要確認です。Redmine の登録内容は変更されません。送信画面で対象日を集計してください。",
+        _ when _returnToUnsent => "保存すると未送信に戻ります。Redmine の既存登録は残ります。",
+        { EditedAfterSync: true } => "送信後にローカルで変更済み。Redmine の登録内容は変更されません。",
+        { SyncedToRedmine: true } => "送信済み。編集しても Redmine の登録内容は変更されません。",
+        _ => ""
+    };
 
     // 時刻を HH/MM 分離 (ハイブリッド: IsEditable ComboBox で入力/選択両対応)
     [ObservableProperty] private string _startHour;
@@ -119,6 +135,9 @@ public partial class HistoryEditItemViewModel : ObservableObject
             RedmineIssueId = TextValue(RedmineIssueId, _original.RedmineIssueId),
             Notes = TextValue(Notes, _original.Notes)
         };
+        if (_returnToUnsent)
+            return edited with { SyncedToRedmine = false, EditedAfterSync = false };
+
         return HasSubmission && edited != _original ? edited with { EditedAfterSync = true } : edited;
     }
 

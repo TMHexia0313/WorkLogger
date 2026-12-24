@@ -485,6 +485,79 @@ public sealed class WorkLoggerRegressionTests : IDisposable
         Assert.Empty(client.PostedSubmissions);
     }
 
+    [Fact]
+    public async Task 送信後の変更を警告確認して保存した場合だけ通常の送信に戻せる()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var original = Work(SubmissionDay, true) with { EditedAfterSync = true };
+        await logs.AppendAsync(original, ct);
+        var edit = new HistoryEditViewModel(logs, []);
+        if (DateOnly.FromDateTime(edit.SelectedDate) == SubmissionDay)
+            await edit.LoadEntriesAsync();
+        else
+        {
+            edit.SelectedDate = SubmissionDay.ToDateTime(TimeOnly.MinValue);
+            await edit.CurrentLoad;
+        }
+        var entry = Assert.Single(edit.Entries);
+        Assert.True(edit.ReturnToUnsentCommand.CanExecute(null));
+
+        var accept = false;
+        string? warning = null;
+        edit.RequestConfirmReturnToUnsent += message => { warning = message; return accept; };
+        edit.ReturnToUnsentCommand.Execute(null);
+        Assert.Contains("Redmine", warning);
+        Assert.Contains("二重登録", warning);
+        Assert.Equal(original, entry.ToModel());
+
+        accept = true;
+        edit.ReturnToUnsentCommand.Execute(null);
+        Assert.False(edit.ReturnToUnsentCommand.CanExecute(null));
+        Assert.False(entry.ToModel().EditedAfterSync);
+        Assert.DoesNotContain("変更済み", entry.SyncNotice);
+        Assert.Equal(original, Assert.Single(await logs.ReadByBusinessDateAsync(SubmissionDay, ct)));
+        await edit.SaveCommand.ExecuteAsync(null);
+        var saved = Assert.Single(await logs.ReadByBusinessDateAsync(SubmissionDay, ct));
+        Assert.Equal(original with { SyncedToRedmine = false, EditedAfterSync = false }, saved);
+
+        var client = new FakeRedmineClient();
+        var screen = SubmitScreen(logs, client);
+        await screen.AggregateCommand.ExecuteAsync(null);
+        Assert.Equal(original.Id, Assert.Single(Assert.Single(screen.Items).SourceEntryIds));
+        Assert.Empty(client.PostedSubmissions);
+        await screen.SubmitCommand.ExecuteAsync(null);
+        Assert.Single(client.PostedSubmissions);
+        Assert.True(Assert.Single(await logs.ReadByBusinessDateAsync(SubmissionDay, ct)).SyncedToRedmine);
+    }
+
+    [Fact]
+    public async Task 要確認と未変更の送信済み行は履歴画面から未送信に戻せない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var edit = new HistoryEditViewModel(logs, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        var pending = Work(day, false) with
+        {
+            EditedAfterSync = true,
+            PendingSubmission = new PendingSubmission(Guid.NewGuid(), day, "123", 1, 15, "設計", DateTimeOffset.Now)
+        };
+        await logs.AppendAsync(pending, ct);
+        await logs.AppendAsync(Work(day, true), ct);
+        await edit.LoadEntriesAsync();
+        Assert.Equal(2, edit.Entries.Count);
+        edit.RequestConfirmReturnToUnsent += _ => throw new InvalidOperationException();
+        foreach (var entry in edit.Entries)
+        {
+            edit.SelectedEntry = entry;
+            Assert.False(edit.ReturnToUnsentCommand.CanExecute(null));
+            edit.ReturnToUnsentCommand.Execute(null);
+        }
+        await edit.SaveCommand.ExecuteAsync(null);
+        Assert.Empty(await new TimeEntryAggregator(logs, Projects).AggregateAsync(day, day, 15, ct));
+    }
+
     private sealed class ControlledStorage(IStorageService inner) : IStorageService
     {
         public DateOnly? DelayedDay { get; set; }

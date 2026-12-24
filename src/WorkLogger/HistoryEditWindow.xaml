@@ -15,6 +15,7 @@
         ShowInTaskbar="False">
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <conv:NullToBoolConverter x:Key="NullToBool" />
     </Window.Resources>
 
@@ -167,6 +168,9 @@
         <!-- Row 2: ボタン -->
         <StackPanel Grid.Row="2" Orientation="Horizontal"
                     HorizontalAlignment="Right" Margin="0,15,0,0">
+            <Button Content="未送信に戻す" Width="120" Height="30" Margin="0,0,20,0"
+                    Visibility="{Binding SelectedEntry.CanReturnToUnsent, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                    Command="{Binding ReturnToUnsentCommand}" />
             <Button Content="保存"
                     Width="90" Height="30" Margin="0,0,10,0"
                     IsDefault="True"

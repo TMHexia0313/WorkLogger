@@ -52,6 +52,7 @@ public partial class HistoryEditViewModel : ObservableObject
         SaveCommand.NotifyCanExecuteChanged();
         AddCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+        ReturnToUnsentCommand.NotifyCanExecuteChanged();
     }
 
     // ─── エントリ一覧 ───
@@ -62,13 +63,14 @@ public partial class HistoryEditViewModel : ObservableObject
     // ─── 選択中エントリ (ディテール) ───
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(ReturnToUnsentCommand))]
     private HistoryEditItemViewModel? _selectedEntry;
 
     // ─── View への通知イベント ───
 
     public event Action<bool>? RequestClose;
     public event Func<string, bool>? RequestConfirmDelete;
+    public event Func<string, bool>? RequestConfirmReturnToUnsent;
     public event Action<string, string>? RequestShowInfo;
     public event Action<string, string>? RequestShowError;
 
@@ -152,6 +154,22 @@ public partial class HistoryEditViewModel : ObservableObject
         }
     }
     private bool CanDelete() => CanEdit && SelectedEntry is not null;
+
+    private bool CanReturnToUnsent() => CanEdit && SelectedEntry is { CanReturnToUnsent: true };
+
+    [RelayCommand(CanExecute = nameof(CanReturnToUnsent))]
+    private void ReturnToUnsent()
+    {
+        if (!CanReturnToUnsent() || SelectedEntry is not { } entry) return;
+        var confirmed = RequestConfirmReturnToUnsent?.Invoke(
+            $"「{entry.Description}」を未送信に戻しますか？\n\n" +
+            "Redmine 側の既存の登録は残ります。再送すると二重登録になる可能性があります。\n" +
+            "履歴を保存すると確定します。送信は別途、送信画面で行ってください。");
+        if (confirmed != true) return;
+
+        entry.ReturnToUnsent();
+        ReturnToUnsentCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>全エントリを保存する (全書き換え + バックアップ)。</summary>
     [RelayCommand(CanExecute = nameof(CanEdit))]
