@@ -1,7 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DocumentFormat.OpenXml.Vml.Office;
 using WorkLogger.Models;
 using WorkLogger.Services;
 
@@ -23,14 +22,37 @@ public partial class HistoryEditViewModel : ObservableObject
 {
     private readonly IStorageService _storage;
     private readonly IReadOnlyList<ProjectMaster> _activeProjects;
-    // 編集対象外の BusinessStart エントリを保持 (保存時に書き戻す)
-    private List<WorkEntry> _preservedBusinessEntries = new();
-
-    // ─── 日付選択 ───
-
-    /// <summary>編集対象の日付 (DatePicker)。</summary>
-    [ObservableProperty]
+    private IReadOnlyList<WorkEntry> _snapshot = [];
+    private int _loadVersion;
+    private DateOnly? _loadedDate;
     private DateTime _selectedDate = DateTime.Today;
+
+    public DateTime SelectedDate
+    {
+        get => _selectedDate;
+        set
+        {
+            if (IsSaving || !SetProperty(ref _selectedDate, value)) return;
+            CurrentLoad = LoadEntriesAsync();
+        }
+    }
+
+    public Task CurrentLoad { get; private set; } = Task.CompletedTask;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChangeDate))]
+    private bool _isSaving;
+
+    public bool CanChangeDate => !IsSaving;
+    public bool CanEdit => !IsSaving && _loadedDate == DateOnly.FromDateTime(SelectedDate);
+
+    private void RefreshCommands()
+    {
+        OnPropertyChanged(nameof(CanEdit));
+        SaveCommand.NotifyCanExecuteChanged();
+        AddCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
+    }
 
     // ─── エントリ一覧 ───
 
@@ -60,35 +82,34 @@ public partial class HistoryEditViewModel : ObservableObject
 
     // ─── 日付変更時の自動読み込み ───
 
-    partial void OnSelectedDateChanged(DateTime value)
-    {
-        _ = LoadEntriesAsync();
-    }
-
-    /// <summary>選択日のエントリを読み込む。</summary>
     public async Task LoadEntriesAsync()
     {
+        if (IsSaving) return;
+        var version = ++_loadVersion;
+        var businessDate = DateOnly.FromDateTime(SelectedDate);
+        _loadedDate = null;
+        RefreshCommands();
+        SelectedEntry = null;
+        Entries.Clear();
         try
         {
-            var businessDate = DateOnly.FromDateTime(SelectedDate);
             var entries = await _storage.ReadByBusinessDateAsync(businessDate);
+            if (version != _loadVersion) return;
 
-            // BusinessStart は編集対象外として保持 (日跨ぎ判断用、Hexia の指摘)
-            _preservedBusinessEntries = entries
-                .Where(e => e.Type == EntryType.BusinessStart)
-                .ToList();
-
+            _snapshot = entries;
             // Work エントリのみ編集画面に表示
-            Entries.Clear();
             foreach (var entry in entries.Where(e => e.Type == EntryType.Work))
             {
                 Entries.Add(new HistoryEditItemViewModel(entry, _activeProjects));
             }
 
             SelectedEntry = Entries.FirstOrDefault();
+            _loadedDate = businessDate;
+            RefreshCommands();
         }
         catch (Exception ex)
         {
+            if (version != _loadVersion) return;
             RequestShowError?.Invoke("読み込み失敗",
                 $"履歴の読み込みに失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
         }
@@ -97,7 +118,7 @@ public partial class HistoryEditViewModel : ObservableObject
     // ─── コマンド ───
 
     /// <summary>新規エントリを追加する (Create)。</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private void Add()
     {
         var businessDate = DateOnly.FromDateTime(SelectedDate);
@@ -115,12 +136,13 @@ public partial class HistoryEditViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanDelete))]
     private void Delete()
     {
-        if (SelectedEntry is null) return;
+        if (!CanEdit || SelectedEntry is null) return;
 
         var confirmed = RequestConfirmDelete?.Invoke(
             $"このエントリを削除しますか?\n\n" +
             $"時刻: {SelectedEntry.StartHour}:{SelectedEntry.StartMinute}-{SelectedEntry.EndHour}:{SelectedEntry.EndMinute}\n" +
             $"内容: {SelectedEntry.Description}\n\n" +
+            (SelectedEntry.IsSynced ? "Redmine 側の工数は削除されません。\n" : "") +
             $"(保存時に確定されます。保存前ならキャンセルで元に戻せます)") ?? false;
 
         if (confirmed)
@@ -129,12 +151,13 @@ public partial class HistoryEditViewModel : ObservableObject
             SelectedEntry = Entries.FirstOrDefault();
         }
     }
-    private bool CanDelete() => SelectedEntry is not null;
+    private bool CanDelete() => CanEdit && SelectedEntry is not null;
 
     /// <summary>全エントリを保存する (全書き換え + バックアップ)。</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanEdit))]
     private async Task SaveAsync()
     {
+        if (!CanEdit) return;
         var businessDate = DateOnly.FromDateTime(SelectedDate);
 
         // バリデーション + WorkEntry 変換
@@ -168,26 +191,32 @@ public partial class HistoryEditViewModel : ObservableObject
 
             models.Add(model);
         }
-        var allEntries = models.Concat(_preservedBusinessEntries).ToList();
+        var allEntries = models.Concat(_snapshot.Where(e => e.Type != EntryType.Work)).ToList();
 
+        IsSaving = true;
+        RefreshCommands();
         try
         {
             // 全書き換え + バックアップ (ADR-0025)
-            await _storage.OverwriteByBusinessDateAsync(businessDate, allEntries);
-
-            RequestShowInfo?.Invoke(
-                "保存しました",
-                $"{businessDate:yyyy-MM-dd} の履歴を保存しました。\n" +
-                $"({models.Count} 件、バックアップも作成)");
-
-            RequestClose?.Invoke(true);
+            await _storage.OverwriteIfUnchangedAsync(businessDate, _snapshot, allEntries);
         }
         catch (Exception ex)
         {
             RequestShowError?.Invoke(
                 "保存失敗",
                 $"保存に失敗しました。\n\n{ex.GetType().Name}: {ex.Message}");
+            return;
         }
+        finally
+        {
+            IsSaving = false;
+            RefreshCommands();
+        }
+
+        var notice = models.Any(e => e.EditedAfterSync)
+            ? "\n送信後に変更した作業があります。Redmine の登録内容は変更されません。" : "";
+        RequestShowInfo?.Invoke("保存しました", $"{businessDate:yyyy-MM-dd} の履歴を保存しました。({models.Count} 件)" + notice);
+        RequestClose?.Invoke(true);
     }
 
     /// <summary>キャンセル。</summary>

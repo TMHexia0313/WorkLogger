@@ -15,14 +15,11 @@ namespace WorkLogger.ViewModels;
 /// </remarks>
 public partial class HistoryEditItemViewModel : ObservableObject
 {
-    private readonly Guid _id;
-    private readonly EntryType _type;
-    private readonly DateOnly _businessDate;
-    private readonly DateTimeOffset _originalStartTime;
-
-    // 既存値の保持 (無効プロジェクト等で ComboBox 選択できない場合の fallback)
-    private readonly string? _originalProjectId;
-    private readonly string? _originalActivityCategory;
+    private readonly WorkEntry _original;
+    public bool IsSynced => _original.SyncedToRedmine;
+    public string SyncNotice => _original.EditedAfterSync
+        ? "送信後にローカルで変更済み。Redmine の登録内容は変更されません。"
+        : IsSynced ? "送信済み。編集しても Redmine の登録内容は変更されません。" : "";
 
     // 時刻を HH/MM 分離 (ハイブリッド: IsEditable ComboBox で入力/選択両対応)
     [ObservableProperty] private string _startHour;
@@ -59,17 +56,12 @@ public partial class HistoryEditItemViewModel : ObservableObject
     public IReadOnlyList<Activity> Activities =>
         SelectedProject?.Activities ?? Array.Empty<Activity>();
 
-    public string TypeText => _type.ToString();
+    public string TypeText => _original.Type.ToString();
 
     /// <summary>既存 WorkEntry から編集用 VM を生成。</summary>
     public HistoryEditItemViewModel(WorkEntry entry, IReadOnlyList<ProjectMaster> activeProjects)
     {
-        _id = entry.Id;
-        _type = entry.Type;
-        _businessDate = entry.BusinessDate;
-        _originalStartTime = entry.StartTime;
-        _originalProjectId = entry.ProjectId;
-        _originalActivityCategory = entry.ActivityCategory;
+        _original = entry;
 
         // StartTime を HH/MM に分解
         _startHour = entry.StartTime.ToString("HH");
@@ -100,23 +92,9 @@ public partial class HistoryEditItemViewModel : ObservableObject
         DateOnly businessDate,
         DateTimeOffset baseTime,
         IReadOnlyList<ProjectMaster> activeProjects)
+        : this(new WorkEntry(Guid.NewGuid(), EntryType.Work, businessDate, baseTime, null,
+            null, null, null, null, false, false, null), activeProjects)
     {
-        _id = Guid.NewGuid();
-        _type = EntryType.Work;
-        _businessDate = businessDate;
-        _originalStartTime = baseTime;
-        _originalProjectId = null;
-        _originalActivityCategory = null;
-
-        _startHour = baseTime.ToString("HH");
-        _startMinute = baseTime.ToString("mm");
-        _endHour = "";
-        _endMinute = "";
-        _description = "";
-        _redmineIssueId = "";
-        _notes = "";
-
-        Projects = activeProjects;
         _selectedProject = activeProjects.FirstOrDefault();
         BuildFirstLevel();
     }
@@ -124,40 +102,40 @@ public partial class HistoryEditItemViewModel : ObservableObject
     /// <summary>編集内容を WorkEntry に変換。</summary>
     public WorkEntry ToModel()
     {
-        var offset = _originalStartTime.Offset;
-        var datePart = _businessDate.ToDateTime(TimeOnly.MinValue);
+        var start = ParseTime(StartHour, StartMinute, _original.StartTime);
+        DateTimeOffset? end = string.IsNullOrWhiteSpace(EndHour) && string.IsNullOrWhiteSpace(EndMinute)
+            ? null
+            : ParseTime(EndHour, EndMinute, _original.EndTime ?? start, _original.EndTime.HasValue);
 
-        var start = ParseTime(StartHour, StartMinute, datePart, offset);
-        DateTimeOffset? end =
-            (string.IsNullOrWhiteSpace(EndHour) && string.IsNullOrWhiteSpace(EndMinute))
-                ? null
-                : ParseTime(EndHour, EndMinute, datePart, offset);
+        var edited = _original with
+        {
+            StartTime = start,
+            EndTime = end,
+            Description = TextValue(Description, _original.Description),
+            ProjectId = SelectedProject?.Id ?? _original.ProjectId,
+            ActivityCategory = CurrentSelection()?.DisplayName ?? _original.ActivityCategory,
+            RedmineIssueId = TextValue(RedmineIssueId, _original.RedmineIssueId),
+            Notes = TextValue(Notes, _original.Notes)
+        };
+        return IsSynced && edited != _original ? edited with { EditedAfterSync = true } : edited;
+    }
 
-        return new WorkEntry(
-            Id: _id,
-            Type: _type,
-            BusinessDate: _businessDate,
-            StartTime: start,
-            EndTime: end,
-            Description: string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
-            ProjectId: SelectedProject?.Id ?? _originalProjectId,
-            ActivityCategory: CurrentSelection()?.DisplayName ?? _originalActivityCategory,
-            RedmineIssueId: string.IsNullOrWhiteSpace(RedmineIssueId) ? null : RedmineIssueId.Trim(),
-            SyncedToRedmine: false,
-            IsBackground: false,
-            Notes: string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim());
+    private static string? TextValue(string value, string? original)
+    {
+        if (value == (original ?? "")) return original;
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     /// <summary>時・分の文字列を DateTimeOffset に変換 (範囲チェック付き)。</summary>
-    private static DateTimeOffset ParseTime(string hour, string minute, DateTime datePart, TimeSpan offset)
+    private static DateTimeOffset ParseTime(string hour, string minute, DateTimeOffset original, bool preserveSeconds = true)
     {
         if (!int.TryParse(hour, out var h) || h < 0 || h > 23)
             throw new FormatException($"時が不正です: '{hour}' (0-23)");
         if (!int.TryParse(minute, out var m) || m < 0 || m > 59)
             throw new FormatException($"分が不正です: '{minute}' (0-59)");
 
-        var dateTime = datePart.AddHours(h).AddMinutes(m);
-        return new DateTimeOffset(dateTime, offset);
+        if (preserveSeconds && original.Hour == h && original.Minute == m) return original;
+        return new DateTimeOffset(original.Date.AddHours(h).AddMinutes(m), original.Offset);
     }
 
         // ドリルダウン階層 (Phase 9、TaskStart から移植)
@@ -241,5 +219,5 @@ public partial class HistoryEditItemViewModel : ObservableObject
     }
     // HistoryEditItemViewModel に追加
     public string CurrentActivityLabel =>
-        $"現在: {_originalActivityCategory ?? "(未設定)"}";
+        $"現在: {_original.ActivityCategory ?? "(未設定)"}";
 }

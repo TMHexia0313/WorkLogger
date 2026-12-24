@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WorkLogger.Models;
@@ -123,10 +124,139 @@ public sealed class WorkLoggerRegressionTests : IDisposable
         Assert.Null(error);
     }
 
+    [Fact]
+    public async Task 混在日の保存で日跨ぎと秒と背景フラグを保持し新規分だけ未送信で追加する()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var edit = new HistoryEditViewModel(logs, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        var work = Work(day, true);
+        var start = work.StartTime.AddHours(14).AddSeconds(23);
+        var synced = work with { StartTime = start, EndTime = start.AddHours(2), IsBackground = true };
+        var unsent = Work(day, false);
+        var marker = Work(day, false) with { Type = EntryType.BusinessStart };
+        foreach (var entry in new[] { synced, unsent, marker }) await logs.AppendAsync(entry, ct);
+
+        await edit.LoadEntriesAsync();
+        edit.AddCommand.Execute(null);
+        await edit.SaveCommand.ExecuteAsync(null);
+
+        var saved = await logs.ReadByBusinessDateAsync(day, ct);
+        Assert.Contains(synced, saved);
+        Assert.Contains(unsent, saved);
+        Assert.Contains(marker, saved);
+        Assert.False(Assert.Single(saved.Except([synced, unsent, marker])).SyncedToRedmine);
+    }
+
+    [Fact]
+    public async Task 送信済みの変更はローカルに限定し再集計しない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var edit = new HistoryEditViewModel(logs, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        await logs.AppendAsync(Work(day, true), ct);
+        await edit.LoadEntriesAsync();
+        Assert.Single(edit.Entries).Description = "変更後";
+        await edit.SaveCommand.ExecuteAsync(null);
+
+        var saved = Assert.Single(await logs.ReadByBusinessDateAsync(day, ct));
+        Assert.Equal("変更後", saved.Description);
+        Assert.True(saved.SyncedToRedmine);
+        Assert.True(saved.EditedAfterSync);
+        await edit.LoadEntriesAsync();
+        Assert.Contains("Redmine", Assert.Single(edit.Entries).SyncNotice);
+        Assert.Empty(await new TimeEntryAggregator(logs, Projects).AggregateAsync(day, day, 15, ct));
+    }
+
+    [Fact]
+    public async Task 別日混入を拒否し送信済みの全削除は確認後に対象日だけ反映する()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var edit = new HistoryEditViewModel(logs, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        var other = Work(day.AddDays(day.Day == 1 ? 1 : -1), false);
+        var synced = Work(day, true);
+        await logs.AppendAsync(synced, ct);
+        await logs.AppendAsync(other, ct);
+        await Assert.ThrowsAsync<ArgumentException>(() => logs.OverwriteByBusinessDateAsync(day, [other], ct));
+        await edit.LoadEntriesAsync();
+        string? warning = null;
+        edit.RequestConfirmDelete += message => { warning = message; return true; };
+        edit.DeleteCommand.Execute(null);
+        Assert.Contains("Redmine", warning);
+        await edit.SaveCommand.ExecuteAsync(null);
+        Assert.Empty(await logs.ReadByBusinessDateAsync(day, ct));
+        Assert.Equal(other, Assert.Single(await logs.ReadByBusinessDateAsync(other.BusinessDate, ct)));
+    }
+
+    [Fact]
+    public async Task 連続変更で先に開始した読み込みが最後に完了しても最新日を表示する()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var storage = new ControlledStorage(logs);
+        var edit = new HistoryEditViewModel(storage, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        var latest = Work(day.AddDays(-2), false);
+        await logs.AppendAsync(latest, ct);
+        storage.DelayedDay = day.AddDays(-1);
+        edit.SelectedDate = edit.SelectedDate.AddDays(-1);
+        var stale = edit.CurrentLoad;
+        edit.SelectedDate = edit.SelectedDate.AddDays(-1);
+        await edit.CurrentLoad;
+        storage.Release.SetResult(true);
+        await stale;
+        Assert.Equal(latest, Assert.Single(edit.Entries).ToModel());
+        Assert.True(edit.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task 初期読み込み中と読み込み失敗後は直接実行でも保存できない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var storage = new ControlledStorage(logs);
+        var edit = new HistoryEditViewModel(storage, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        var original = Work(day, false);
+        await logs.AppendAsync(original, ct);
+        storage.DelayedDay = day;
+        var load = edit.LoadEntriesAsync();
+        Assert.False(edit.SaveCommand.CanExecute(null));
+        await edit.SaveCommand.ExecuteAsync(null);
+        storage.Release.SetResult(true);
+        await load;
+        Assert.True(edit.SaveCommand.CanExecute(null));
+        storage.FailedDay = day;
+        await edit.LoadEntriesAsync();
+        Assert.False(edit.SaveCommand.CanExecute(null));
+        storage.FailedDay = null;
+        await edit.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(original, Assert.Single(await logs.ReadByBusinessDateAsync(day, ct)));
+    }
+
+    [Fact]
+    public async Task 読み込み後の追記があれば古い画面から上書きしない()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logs = Logs;
+        var edit = new HistoryEditViewModel(logs, []);
+        var day = DateOnly.FromDateTime(edit.SelectedDate);
+        await edit.LoadEntriesAsync();
+        var added = Work(day, false);
+        await logs.AppendAsync(added, ct);
+        await edit.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(added, Assert.Single(await logs.ReadByBusinessDateAsync(day, ct)));
+    }
+
     private sealed class ControlledStorage(IStorageService inner) : IStorageService
     {
         public DateOnly? DelayedDay { get; set; }
         public IReadOnlyList<WorkEntry> Snapshot { get; set; } = Array.Empty<WorkEntry>();
+        public DateOnly? FailedDay { get; set; }
         public bool FailOverwrite { get; set; }
         public TaskCompletionSource<bool> Release { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -137,6 +267,7 @@ public sealed class WorkLoggerRegressionTests : IDisposable
         public async Task<IReadOnlyList<WorkEntry>> ReadByBusinessDateAsync(
             DateOnly day, CancellationToken ct = default)
         {
+            if (day == FailedDay) throw new IOException("読み込み失敗");
             if (day != DelayedDay) return await inner.ReadByBusinessDateAsync(day, ct);
             await Release.Task.WaitAsync(ct);
             return Snapshot;

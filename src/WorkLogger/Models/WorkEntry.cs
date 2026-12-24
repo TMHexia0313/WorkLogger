@@ -32,6 +32,9 @@ public record WorkEntry(
     string? Notes
 )
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EditedAfterSync { get; init; }
+
     // ADR-0035: 生成時の不変条件。EndTime があるなら StartTime 以降でなければならない。
     //   primary constructor の StartTime パラメータを参照して EndTime を初期化する。
     //   ※ with 式 (コピーコンストラクタ) 経由の変更はこの初期化子を通らない。

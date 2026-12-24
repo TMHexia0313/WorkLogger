@@ -26,6 +26,8 @@ public partial class HistoryEditWindow : Window
         viewModel.RequestShowInfo += HandleRequestShowInfo;
         viewModel.RequestShowError += HandleRequestShowError;
 
+        Closing += (_, e) => e.Cancel = viewModel.IsSaving;
+
         // Loaded で初回読み込み (今日のエントリ)
         Loaded += async (s, e) => await viewModel.LoadEntriesAsync();
     }
