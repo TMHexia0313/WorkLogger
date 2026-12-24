@@ -51,7 +51,11 @@ public class RedmineSubmitViewModelTests
         var aggregator = new TimeEntryAggregator(storage, new FakeProjectRepo());
         factory = new FakeRedmineClientFactory(client);
         return new RedmineSubmitViewModel(
-            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15, redmineUrl: "https://x/");
+            new FakeCredentialStore(Cred), aggregator, storage, factory, defaultActivityId: 15, redmineUrl: "https://x/")
+        {
+            FromDate = D.ToDateTime(TimeOnly.MinValue),
+            ToDate = D.ToDateTime(TimeOnly.MinValue)
+        };
     }
 
     [Fact]
